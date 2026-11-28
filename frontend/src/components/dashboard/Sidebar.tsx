@@ -10,6 +10,7 @@ import {
   Link2,
   LogOut,
   Settings,
+  Users,
 } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
@@ -30,6 +31,11 @@ const navigation = [
     label: 'Manajemen Client',
     path: '/clients',
     icon: Building2,
+  },
+  {
+    label: 'Manajemen Freelancer',
+    path: '/freelancers',
+    icon: Users,
   },
   {
     label: 'Pemantauan',
