@@ -1,9 +1,11 @@
 
 import {
   Activity,
+  Building2,
   ChartNoAxesColumn,
   ClipboardCheck,
   Folder,
+  FolderKanban,
   LayoutDashboard,
   Link2,
   LogOut,
@@ -18,6 +20,16 @@ const navigation = [
     label: 'Dasbor',
     path: '/dashboard',
     icon: LayoutDashboard,
+  },
+  {
+    label: 'Manajemen Project',
+    path: '/projects',
+    icon: FolderKanban,
+  },
+  {
+    label: 'Manajemen Client',
+    path: '/clients',
+    icon: Building2,
   },
   {
     label: 'Pemantauan',

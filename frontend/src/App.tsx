@@ -13,6 +13,8 @@ import DashboardLayout from '@/layouts/DashboardLayout'
 import DashboardPage from '@/pages/founder/DashboardPage'
 import MonitoringPage from '@/pages/founder/MonitoringPage'
 import ContentPage from '@/pages/founder/ContentPage'
+import ProjectPage from '@/pages/founder/ProjectPage'
+import ClientPage from '@/pages/founder/ClientPage'
 
 import loginPanel from '@/assets/login-panel.png'
 import nurycoLogo from '@/assets/nuryco-logo.png'
@@ -314,6 +316,8 @@ function AppRoutes() {
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/monitoring" element={<MonitoringPage />} />
           <Route path="/content" element={<ContentPage />} />
+          <Route path="/projects" element={<ProjectPage />} />
+          <Route path="/clients" element={<ClientPage />} />
         </Route>
       </Route>
 
