@@ -4,6 +4,7 @@ import helmet from 'helmet'
 import prisma from './config/prisma'
 import authRoutes from './routes/auth.routes'
 import dashboardRoutes from './routes/dashboard.routes'
+import monitoringRoutes from './routes/monitoring.routes'
 
 const app = express()
 
@@ -23,6 +24,7 @@ app.use(express.json())
 // API Routes
 app.use('/api/auth', authRoutes)
 app.use('/api/dashboard', dashboardRoutes)
+app.use('/api/monitoring', monitoringRoutes)
 
 // Health check
 app.get('/api/health', (_req, res) => {
