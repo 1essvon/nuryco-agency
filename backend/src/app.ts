@@ -1,0 +1,55 @@
+import express from 'express'
+import cors from 'cors'
+import helmet from 'helmet'
+import prisma from './config/prisma'
+import authRoutes from './routes/auth.routes'
+import dashboardRoutes from './routes/dashboard.routes'
+
+const app = express()
+
+// Security
+app.use(helmet())
+
+// CORS: allow frontend development server
+app.use(
+  cors({
+    origin: 'http://localhost:5173',
+  }),
+)
+
+// Parse JSON request bodies
+app.use(express.json())
+
+// API Routes
+app.use('/api/auth', authRoutes)
+app.use('/api/dashboard', dashboardRoutes)
+
+// Health check
+app.get('/api/health', (_req, res) => {
+  res.status(200).json({
+    success: true,
+    message: 'Nuryco API is running',
+    timestamp: new Date().toISOString(),
+  })
+})
+
+app.get('/api/health/db', async (_req, res) => {
+  try {
+    await prisma.$queryRaw`SELECT 1`
+
+    res.status(200).json({
+      success: true,
+      message: 'Database connection successful',
+      database: 'PostgreSQL',
+    })
+  } catch (error) {
+    console.error('Database connection failed:', error)
+
+    res.status(500).json({
+      success: false,
+      message: 'Database connection failed',
+    })
+  }
+})
+
+export default app
