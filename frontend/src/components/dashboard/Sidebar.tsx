@@ -11,6 +11,7 @@ import {
   LogOut,
   Settings,
   Users,
+  ClipboardList,
 } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
@@ -36,6 +37,11 @@ const navigation = [
     label: 'Manajemen Freelancer',
     path: '/freelancers',
     icon: Users,
+  },
+  {
+    label: 'Manajemen Task',
+    path: '/tasks',
+    icon: ClipboardList,
   },
   {
     label: 'Pemantauan',

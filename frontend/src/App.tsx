@@ -16,6 +16,7 @@ import ContentPage from '@/pages/founder/ContentPage'
 import ProjectPage from '@/pages/founder/ProjectPage'
 import ClientPage from '@/pages/founder/ClientPage'
 import FreelancerPage from '@/pages/founder/FreelancerPage'
+import TaskPage from '@/pages/founder/TaskPage'
 
 import loginPanel from '@/assets/login-panel.png'
 import nurycoLogo from '@/assets/nuryco-logo.png'
@@ -320,6 +321,7 @@ function AppRoutes() {
           <Route path="/projects" element={<ProjectPage />} />
           <Route path="/clients" element={<ClientPage />} />
           <Route path="/freelancers" element={<FreelancerPage />} />
+          <Route path="/tasks" element={<TaskPage />} />
         </Route>
       </Route>
 

@@ -9,6 +9,7 @@ import briefRoutes from './routes/brief.routes'
 import projectRoutes from './routes/project.routes'
 import clientRoutes from './routes/client.routes'
 import freelancerRoutes from './routes/freelancer.routes'
+import taskRoutes from './routes/task.routes'
 
 const app = express()
 
@@ -33,6 +34,7 @@ app.use('/api/briefs', briefRoutes)
 app.use('/api/projects', projectRoutes)
 app.use('/api/clients', clientRoutes)
 app.use('/api/freelancers', freelancerRoutes)
+app.use('/api/tasks', taskRoutes)
 
 // Health check
 app.get('/api/health', (_req, res) => {
