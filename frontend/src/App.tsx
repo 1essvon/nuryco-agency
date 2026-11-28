@@ -12,6 +12,7 @@ import ProtectedRoute from '@/components/auth/ProtectedRoute'
 import DashboardLayout from '@/layouts/DashboardLayout'
 import DashboardPage from '@/pages/founder/DashboardPage'
 import MonitoringPage from '@/pages/founder/MonitoringPage'
+import ContentPage from '@/pages/founder/ContentPage'
 
 import loginPanel from '@/assets/login-panel.png'
 import nurycoLogo from '@/assets/nuryco-logo.png'
@@ -312,6 +313,7 @@ function AppRoutes() {
         <Route element={<DashboardLayout />}>
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/monitoring" element={<MonitoringPage />} />
+          <Route path="/content" element={<ContentPage />} />
         </Route>
       </Route>
 

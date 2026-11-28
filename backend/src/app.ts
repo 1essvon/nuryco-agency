@@ -5,6 +5,8 @@ import prisma from './config/prisma'
 import authRoutes from './routes/auth.routes'
 import dashboardRoutes from './routes/dashboard.routes'
 import monitoringRoutes from './routes/monitoring.routes'
+import briefRoutes from './routes/brief.routes'
+import projectRoutes from './routes/project.routes'
 
 const app = express()
 
@@ -25,6 +27,8 @@ app.use(express.json())
 app.use('/api/auth', authRoutes)
 app.use('/api/dashboard', dashboardRoutes)
 app.use('/api/monitoring', monitoringRoutes)
+app.use('/api/briefs', briefRoutes)
+app.use('/api/projects', projectRoutes)
 
 // Health check
 app.get('/api/health', (_req, res) => {
