@@ -17,18 +17,29 @@ import ProjectPage from '@/pages/founder/ProjectPage'
 import ClientPage from '@/pages/founder/ClientPage'
 import FreelancerPage from '@/pages/founder/FreelancerPage'
 import TaskPage from '@/pages/founder/TaskPage'
+import ReviewPage from '@/pages/founder/ReviewPage'
+import FreelancerTaskPage from '@/pages/freelancer/FreelancerTaskPage'
 
 import loginPanel from '@/assets/login-panel.png'
 import nurycoLogo from '@/assets/nuryco-logo.png'
 
 function HomeRedirect() {
-  const { isAuthenticated, isLoading } = useAuth()
+  const { user, isAuthenticated, isLoading } = useAuth()
 
   if (isLoading) {
     return <LoadingScreen />
   }
 
-  return <Navigate to={isAuthenticated ? '/dashboard' : '/login'} replace />
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace />
+  }
+
+  return (
+    <Navigate
+      to={user?.role === 'FREELANCER' ? '/freelancer/tasks' : '/dashboard'}
+      replace
+    />
+  )
 }
 
 function LoadingScreen() {
@@ -43,7 +54,7 @@ function LoadingScreen() {
 }
 
 function LoginPlaceholder() {
-  const { login, isAuthenticated, isLoading } = useAuth()
+  const { user, login, isAuthenticated, isLoading } = useAuth()
   const navigate = useNavigate()
 
   const [username, setUsername] = useState('')
@@ -58,7 +69,12 @@ function LoginPlaceholder() {
   }
 
   if (isAuthenticated) {
-    return <Navigate to="/dashboard" replace />
+    return (
+      <Navigate
+        to={user?.role === 'FREELANCER' ? '/freelancer/tasks' : '/dashboard'}
+        replace
+      />
+    )
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -73,8 +89,13 @@ function LoginPlaceholder() {
     setIsSubmitting(true)
 
     try {
-      await login(username.trim(), password)
-      navigate('/dashboard', { replace: true })
+      const loggedInUser = await login(username.trim(), password)
+      navigate(
+        loggedInUser.role === 'FREELANCER'
+          ? '/freelancer/tasks'
+          : '/dashboard',
+        { replace: true },
+      )
     } catch (err) {
       const error = err as {
         response?: { status?: number }
@@ -313,7 +334,7 @@ function AppRoutes() {
       <Route path="/login" element={<LoginPlaceholder />} />
       <Route path="/unauthorized" element={<UnauthorizedPage />} />
 
-      <Route element={<ProtectedRoute />}>
+      <Route element={<ProtectedRoute allowedRoles={['FOUNDER', 'MANAGEMENT']} />}>
         <Route element={<DashboardLayout />}>
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/monitoring" element={<MonitoringPage />} />
@@ -322,6 +343,13 @@ function AppRoutes() {
           <Route path="/clients" element={<ClientPage />} />
           <Route path="/freelancers" element={<FreelancerPage />} />
           <Route path="/tasks" element={<TaskPage />} />
+          <Route path="/reviews" element={<ReviewPage />} />
+        </Route>
+      </Route>
+
+      <Route element={<ProtectedRoute allowedRoles={['FREELANCER']} />}>
+        <Route element={<DashboardLayout />}>
+          <Route path="/freelancer/tasks" element={<FreelancerTaskPage />} />
         </Route>
       </Route>
 

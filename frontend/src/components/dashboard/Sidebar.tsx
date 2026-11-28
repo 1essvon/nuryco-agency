@@ -17,7 +17,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
 import nurycoLogo from '@/assets/nuryco-logo.png'
 
-const navigation = [
+const founderNavigation = [
   {
     label: 'Dasbor',
     path: '/dashboard',
@@ -75,6 +75,14 @@ const navigation = [
   },
 ]
 
+const freelancerNavigation = [
+  {
+    label: 'Tugas Saya',
+    path: '/freelancer/tasks',
+    icon: ClipboardList,
+  },
+]
+
 function getInitials(name: string) {
   return name
     .trim()
@@ -91,8 +99,20 @@ export default function Sidebar() {
   const navigate = useNavigate()
   const { user, logout } = useAuth()
 
-  const userName = user?.name || 'Founder'
-  const userRole = user?.role || 'Founder'
+  const navigation =
+    user?.role === 'FREELANCER'
+      ? freelancerNavigation
+      : founderNavigation
+
+  const userName = user?.name || 'User'
+  const userRole =
+    user?.role === 'FOUNDER'
+      ? 'Founder'
+      : user?.role === 'MANAGEMENT'
+        ? 'Management'
+        : user?.role === 'FREELANCER'
+          ? 'Freelancer'
+          : 'User'
 
   function handleLogout() {
     logout()
