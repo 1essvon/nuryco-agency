@@ -1,9 +1,9 @@
 import { Router } from 'express'
 import { getDashboardSummary } from '../controllers/dashboard.controller'
-import { authenticateToken } from '../middleware/auth.middleware'
+import { authenticateToken, authorizeRoles } from '../middleware/auth.middleware'
 
 const router = Router()
 
-router.get('/summary', authenticateToken, getDashboardSummary)
+router.get('/summary', authenticateToken, authorizeRoles('FOUNDER', 'MANAGEMENT'), getDashboardSummary)
 
 export default router

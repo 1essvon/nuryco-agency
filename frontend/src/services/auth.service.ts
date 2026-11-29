@@ -21,7 +21,13 @@ interface LoginResponse {
 
 interface MeResponse {
   success: boolean
-  user: AuthUser
+  data: AuthUser
+}
+
+interface ProfileResponse {
+  success: boolean
+  message: string
+  data: AuthUser
 }
 
 const authService = {
@@ -43,7 +49,29 @@ const authService = {
   async getMe(): Promise<AuthUser> {
     const response = await api.get<MeResponse>('/auth/me')
 
-    return response.data.user
+    return response.data.data
+  },
+
+  // Update profil
+  async updateProfile(name: string): Promise<AuthUser> {
+    const response = await api.put<ProfileResponse>('/auth/profile', {
+      name,
+    })
+
+    return response.data.data
+  },
+
+  // Ganti password
+  async changePassword(
+    currentPassword: string,
+    newPassword: string,
+    confirmPassword: string,
+  ): Promise<void> {
+    await api.put('/auth/change-password', {
+      currentPassword,
+      newPassword,
+      confirmPassword,
+    })
   },
 
   // Logout

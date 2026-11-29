@@ -13,6 +13,12 @@ interface AuthContextType {
   isAuthenticated: boolean
   isLoading: boolean
   login: (email: string, password: string) => Promise<AuthUser>
+  updateProfile: (name: string) => Promise<AuthUser>
+  changePassword: (
+    currentPassword: string,
+    newPassword: string,
+    confirmPassword: string,
+  ) => Promise<void>
   logout: () => void
 }
 
@@ -63,6 +69,26 @@ export function AuthProvider({ children }: AuthProviderProps) {
     return loggedInUser
   }
 
+  // Update profil user
+  const updateProfile = async (name: string) => {
+    const updatedUser = await authService.updateProfile(name)
+    setUser(updatedUser)
+    return updatedUser
+  }
+
+  // Ganti password user
+  const changePassword = async (
+    currentPassword: string,
+    newPassword: string,
+    confirmPassword: string,
+  ) => {
+    await authService.changePassword(
+      currentPassword,
+      newPassword,
+      confirmPassword,
+    )
+  }
+
   // Logout
   const logout = () => {
     authService.logout()
@@ -74,6 +100,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
     isAuthenticated: user !== null,
     isLoading,
     login,
+    updateProfile,
+    changePassword,
     logout,
   }
 

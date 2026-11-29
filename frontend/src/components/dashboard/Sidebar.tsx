@@ -81,6 +81,11 @@ const freelancerNavigation = [
     path: '/freelancer/tasks',
     icon: ClipboardList,
   },
+  {
+    label: 'Pengaturan',
+    path: '/settings',
+    icon: Settings,
+  },
 ]
 
 function getInitials(name: string) {

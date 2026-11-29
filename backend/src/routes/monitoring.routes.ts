@@ -1,9 +1,9 @@
 import { Router } from 'express'
 import { getMonitoringTasks } from '../controllers/monitoring.controller'
-import { authenticateToken } from '../middleware/auth.middleware'
+import { authenticateToken, authorizeRoles } from '../middleware/auth.middleware'
 
 const router = Router()
 
-router.get('/tasks', authenticateToken, getMonitoringTasks)
+router.get('/tasks', authenticateToken, authorizeRoles('FOUNDER', 'MANAGEMENT'), getMonitoringTasks)
 
 export default router

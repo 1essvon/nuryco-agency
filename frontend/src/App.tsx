@@ -19,6 +19,7 @@ import FreelancerPage from '@/pages/founder/FreelancerPage'
 import TaskPage from '@/pages/founder/TaskPage'
 import ReviewPage from '@/pages/founder/ReviewPage'
 import FreelancerTaskPage from '@/pages/freelancer/FreelancerTaskPage'
+import SettingsPage from '@/pages/SettingsPage'
 
 import loginPanel from '@/assets/login-panel.png'
 import nurycoLogo from '@/assets/nuryco-logo.png'
@@ -344,12 +345,14 @@ function AppRoutes() {
           <Route path="/freelancers" element={<FreelancerPage />} />
           <Route path="/tasks" element={<TaskPage />} />
           <Route path="/reviews" element={<ReviewPage />} />
+          <Route path="/settings" element={<SettingsPage />} />
         </Route>
       </Route>
 
       <Route element={<ProtectedRoute allowedRoles={['FREELANCER']} />}>
         <Route element={<DashboardLayout />}>
           <Route path="/freelancer/tasks" element={<FreelancerTaskPage />} />
+          <Route path="/settings" element={<SettingsPage />} />
         </Route>
       </Route>
 
