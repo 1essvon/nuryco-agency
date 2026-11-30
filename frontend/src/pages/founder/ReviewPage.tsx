@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { getSafeExternalUrl } from '@/lib/safe-url'
 import {
   Search,
   ClipboardCheck,
@@ -22,6 +23,8 @@ import {
   rejectSubmission,
   type Submission,
   type SubmissionStatus,
+  type ReviewPagination,
+  type ReviewStats,
 } from '@/services/review.service'
 
 const statusLabels: Record<SubmissionStatus, string> = {
@@ -51,72 +54,104 @@ export default function ReviewPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [search, setSearch] = useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('ALL')
+  const [page, setPage] = useState(1)
+  const [pagination, setPagination] = useState<ReviewPagination>({
+    page: 1,
+    limit: 10,
+    total: 0,
+    totalPages: 0,
+  })
+  const [stats, setStats] = useState<ReviewStats>({
+    total: 0,
+    pending: 0,
+    approved: 0,
+    rejected: 0,
+  })
   const [selectedSubmission, setSelectedSubmission] =
     useState<Submission | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
+  const [detailLoaded, setDetailLoaded] = useState(false)
   const [revisionNotes, setRevisionNotes] = useState('')
   const [actionLoading, setActionLoading] = useState(false)
   const [actionError, setActionError] = useState('')
   const [showApproveDialog, setShowApproveDialog] = useState(false)
+  const loadRequestId = useRef(0)
+  const detailRequestId = useRef(0)
 
-  async function loadReviews() {
+  const loadReviews = useCallback(async () => {
+    const requestId = ++loadRequestId.current
     try {
+      const response = await getReviews({
+        page,
+        limit: 10,
+        search: debouncedSearch,
+        status: statusFilter === 'ALL' ? '' : statusFilter as SubmissionStatus,
+      })
+
+      if (requestId !== loadRequestId.current) return
+
+      const lastPage = Math.max(1, response.pagination.totalPages)
+      if (page > lastPage) {
+        setPage(lastPage)
+        return
+      }
+
+      setSubmissions(response.data)
       setError('')
-      const data = await getReviews()
-      setSubmissions(data)
+      setPagination(response.pagination)
+      setStats(response.stats)
     } catch {
+      if (requestId !== loadRequestId.current) return
       setError('Gagal mengambil data review. Silakan coba lagi.')
     } finally {
-      setLoading(false)
+      if (requestId === loadRequestId.current) setLoading(false)
     }
-  }
+  }, [page, debouncedSearch, statusFilter])
 
   useEffect(() => {
-    loadReviews()
-  }, [])
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search.trim())
+      setPage(1)
+    }, 300)
 
-  const stats = useMemo(() => ({
-    total: submissions.length,
-    pending: submissions.filter((s) => s.status === 'PENDING').length,
-    approved: submissions.filter((s) => s.status === 'APPROVED').length,
-    rejected: submissions.filter((s) => s.status === 'REJECTED').length,
-  }), [submissions])
+    return () => clearTimeout(timer)
+  }, [search])
 
-  const filteredSubmissions = useMemo(() => {
-    return submissions.filter((submission) => {
-      const keyword = search.toLowerCase()
-      const matchesSearch =
-        submission.task.title.toLowerCase().includes(keyword) ||
-        submission.task.project.name.toLowerCase().includes(keyword) ||
-        submission.submittedBy.name.toLowerCase().includes(keyword)
-
-      const matchesStatus =
-        statusFilter === 'ALL' || submission.status === statusFilter
-
-      return matchesSearch && matchesStatus
+  useEffect(() => {
+    void Promise.resolve().then(() => {
+      setLoading(true)
+      return loadReviews()
     })
-  }, [submissions, search, statusFilter])
+  }, [loadReviews])
 
   async function openDetail(submission: Submission) {
+    const requestId = ++detailRequestId.current
     setSelectedSubmission(submission)
+    setDetailLoaded(false)
     setRevisionNotes('')
     setActionError('')
     setDetailLoading(true)
 
     try {
       const detail = await getReviewById(submission.id)
+      if (requestId !== detailRequestId.current) return
       setSelectedSubmission(detail)
+      setDetailLoaded(true)
     } catch {
+      if (requestId !== detailRequestId.current) return
       setActionError('Gagal mengambil detail submission.')
     } finally {
-      setDetailLoading(false)
+      if (requestId === detailRequestId.current) setDetailLoading(false)
     }
   }
 
   function closeDetail() {
     if (actionLoading) return
+    detailRequestId.current += 1
     setSelectedSubmission(null)
+    setDetailLoaded(false)
     setRevisionNotes('')
     setActionError('')
   }
@@ -255,7 +290,10 @@ export default function ReviewPage() {
 
           <select
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
+            onChange={(e) => {
+              setStatusFilter(e.target.value)
+              setPage(1)
+            }}
             className="rounded-lg border border-gray-200 px-4 py-2.5 text-sm outline-none focus:border-blue-500"
           >
             <option value="ALL">Semua Status</option>
@@ -288,7 +326,7 @@ export default function ReviewPage() {
             Coba Lagi
           </button>
         </div>
-      ) : filteredSubmissions.length === 0 ? (
+      ) : submissions.length === 0 ? (
         <div className="rounded-xl border border-gray-200 bg-white py-16 text-center">
           <ClipboardCheck className="mx-auto mb-3 text-gray-300" size={44} />
           <h3 className="font-semibold text-gray-700">
@@ -300,7 +338,7 @@ export default function ReviewPage() {
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-          {filteredSubmissions.map((submission) => (
+          {submissions.map((submission) => (
             <div
               key={submission.id}
               className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm transition hover:shadow-md"
@@ -364,13 +402,53 @@ export default function ReviewPage() {
         </div>
       )}
 
+      {/* Pagination */}
+      {!loading && !error && pagination.total > 0 && (
+        <div className="flex flex-col gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-sm text-gray-500">
+            Menampilkan {((pagination.page - 1) * pagination.limit) + 1}
+            {' - '}
+            {Math.min(pagination.page * pagination.limit, pagination.total)}
+            {' dari '}
+            {pagination.total} submission
+          </p>
+
+          <div className="flex items-center justify-between gap-3 sm:justify-end">
+            <button
+              onClick={() => setPage((current) => Math.max(1, current - 1))}
+              disabled={page <= 1}
+              className="rounded-lg border border-gray-200 px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Sebelumnya
+            </button>
+
+            <span className="text-sm font-medium text-gray-600">
+              Halaman {pagination.page} dari {Math.max(1, pagination.totalPages)}
+            </span>
+
+            <button
+              onClick={() => setPage((current) => Math.min(pagination.totalPages, current + 1))}
+              disabled={page >= pagination.totalPages}
+              className="rounded-lg border border-gray-200 px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Berikutnya
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Detail Modal */}
       {selectedSubmission && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white shadow-xl">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="review-detail-title"
+            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white shadow-xl"
+          >
             <div className="sticky top-0 z-10 flex items-center justify-between border-b border-gray-200 bg-white px-6 py-4">
               <div>
-                <h2 className="text-lg font-bold text-gray-900">
+                <h2 id="review-detail-title" className="text-lg font-bold text-gray-900">
                   Detail Review
                 </h2>
                 <p className="text-sm text-gray-500">
@@ -390,6 +468,28 @@ export default function ReviewPage() {
               {detailLoading ? (
                 <div className="flex justify-center py-10">
                   <Loader2 className="animate-spin text-blue-600" size={28} />
+                </div>
+              ) : !detailLoaded ? (
+                <div className="space-y-4 py-6">
+                  <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-600">
+                    {actionError || 'Detail submission belum berhasil dimuat.'}
+                  </p>
+                  <div className="flex justify-end gap-3">
+                    <button
+                      type="button"
+                      onClick={closeDetail}
+                      className="rounded-lg border border-gray-200 px-4 py-2 text-sm"
+                    >
+                      Tutup
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void openDetail(selectedSubmission)}
+                      className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white"
+                    >
+                      Coba lagi
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <>
@@ -442,7 +542,7 @@ export default function ReviewPage() {
                       File Submission
                     </h4>
                     <a
-                      href={selectedSubmission.fileUrl}
+                      href={getSafeExternalUrl(selectedSubmission.fileUrl) ?? undefined}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="flex items-center justify-between rounded-lg border border-blue-200 bg-blue-50 p-4 text-blue-700 transition hover:bg-blue-100"
@@ -577,13 +677,18 @@ export default function ReviewPage() {
 
       {showApproveDialog && selectedSubmission && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="approve-submission-title"
+            className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl"
+          >
             <div className="p-6 text-center">
               <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-green-100">
                 <CheckCircle2 size={28} className="text-green-600" />
               </div>
 
-              <h3 className="text-lg font-bold text-gray-900">
+              <h3 id="approve-submission-title" className="text-lg font-bold text-gray-900">
                 Approve Submission?
               </h3>
 

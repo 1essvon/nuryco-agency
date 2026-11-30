@@ -5,7 +5,7 @@ import {
   Clock3,
   LifeBuoy,
 } from 'lucide-react'
-import { useAuth } from '@/contexts/AuthContext'
+import { useAuth } from '@/contexts/useAuth'
 
 function getInitials(name: string) {
   return name

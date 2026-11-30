@@ -54,10 +54,32 @@ export interface Submission {
   revisions: ReviewRevision[]
 }
 
-interface ReviewsResponse {
+export interface ReviewPagination {
+  page: number
+  limit: number
+  total: number
+  totalPages: number
+}
+
+export interface ReviewStats {
+  total: number
+  pending: number
+  approved: number
+  rejected: number
+}
+
+export interface ReviewsResponse {
   success: boolean
   data: Submission[]
-  total: number
+  pagination: ReviewPagination
+  stats: ReviewStats
+}
+
+export interface GetReviewsParams {
+  page?: number
+  limit?: number
+  search?: string
+  status?: SubmissionStatus | ''
 }
 
 interface ReviewResponse {
@@ -65,9 +87,11 @@ interface ReviewResponse {
   data: Submission
 }
 
-export async function getReviews(): Promise<Submission[]> {
-  const response = await api.get<ReviewsResponse>('/reviews')
-  return response.data.data
+export async function getReviews(
+  params?: GetReviewsParams,
+): Promise<ReviewsResponse> {
+  const response = await api.get<ReviewsResponse>('/reviews', { params })
+  return response.data
 }
 
 export async function getReviewById(id: string): Promise<Submission> {

@@ -1,5 +1,5 @@
 
-import { useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   Plus,
   Search,
@@ -27,6 +27,10 @@ export default function ContentPage() {
   const [briefs, setBriefs] = useState<Brief[]>([])
   const [projects, setProjects] = useState<BriefProject[]>([])
   const [search, setSearch] = useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
+  const [page, setPage] = useState(1)
+  const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 0 })
+  const [stats, setStats] = useState({ total: 0, projects: 0 })
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -43,24 +47,45 @@ export default function ContentPage() {
   const [briefToDelete, setBriefToDelete] = useState<Brief | null>(null)
   const [isDeleting, setIsDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState('')
+  const loadRequestId = useRef(0)
 
-  async function loadBriefs() {
-    setIsLoading(true)
-    setError('')
+  const loadBriefs = useCallback(async () => {
+    const requestId = ++loadRequestId.current
 
     try {
-      const data = await getBriefs()
-      setBriefs(data)
+      const data = await getBriefs({ page, limit: 10, search: debouncedSearch })
+      if (requestId !== loadRequestId.current) return
+
+      setBriefs(data.data)
+      setError('')
+      setPagination(data.pagination)
+      setStats(data.stats)
+      if (page > Math.max(1, data.pagination.totalPages)) {
+        setPage(Math.max(1, data.pagination.totalPages))
+        return
+      }
     } catch {
+      if (requestId !== loadRequestId.current) return
       setError('Gagal memuat data brief. Silakan coba kembali.')
     } finally {
-      setIsLoading(false)
+      if (requestId === loadRequestId.current) setIsLoading(false)
     }
-  }
+  }, [page, debouncedSearch])
 
   useEffect(() => {
-    loadBriefs()
-  }, [])
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(search.trim())
+      setPage(1)
+    }, 300)
+    return () => window.clearTimeout(timer)
+  }, [search])
+
+  useEffect(() => {
+    void Promise.resolve().then(() => {
+      setIsLoading(true)
+      return loadBriefs()
+    })
+  }, [loadBriefs])
 
   async function handleOpenModal() {
     setIsModalOpen(true)
@@ -105,13 +130,14 @@ export default function ContentPage() {
     setIsSaving(true)
 
     try {
-      const newBrief = await createBrief({
+      await createBrief({
         title: title.trim(),
         content: content.trim(),
         projectId,
       })
 
-      setBriefs((previous) => [newBrief, ...previous])
+      setPage(1)
+      if (page === 1) await loadBriefs()
       setIsModalOpen(false)
       setTitle('')
       setContent('')
@@ -143,9 +169,7 @@ export default function ContentPage() {
     try {
       await deleteBrief(briefToDelete.id)
 
-      setBriefs((previous) =>
-        previous.filter((brief) => brief.id !== briefToDelete.id),
-      )
+      await loadBriefs()
 
       if (selectedBrief?.id === briefToDelete.id) {
         setSelectedBrief(null)
@@ -170,15 +194,7 @@ export default function ContentPage() {
     }
   }
 
-  const filteredBriefs = briefs.filter((brief) => {
-    const keyword = search.toLowerCase()
 
-    return (
-      brief.title.toLowerCase().includes(keyword) ||
-      brief.content.toLowerCase().includes(keyword) ||
-      brief.project?.name?.toLowerCase().includes(keyword)
-    )
-  })
 
   return (
     <div className="space-y-6 font-[Montserrat,sans-serif]">
@@ -213,7 +229,7 @@ export default function ContentPage() {
             <div>
               <p className="text-sm text-[#64748B]">Total Brief</p>
               <p className="mt-1 text-2xl font-bold text-[#1E293B]">
-                {briefs.length}
+                {stats.total}
               </p>
             </div>
           </div>
@@ -227,7 +243,7 @@ export default function ContentPage() {
             <div>
               <p className="text-sm text-[#64748B]">Project dengan Brief</p>
               <p className="mt-1 text-2xl font-bold text-[#1E293B]">
-                {new Set(briefs.map((brief) => brief.projectId)).size}
+                {stats.projects}
               </p>
             </div>
           </div>
@@ -258,7 +274,7 @@ export default function ContentPage() {
             Daftar Brief
           </h2>
           <p className="mt-1 text-xs text-[#64748B]">
-            {filteredBriefs.length} brief ditemukan
+            {pagination.total} brief ditemukan
           </p>
         </div>
 
@@ -275,13 +291,16 @@ export default function ContentPage() {
             <p className="text-sm text-[#64748B]">{error}</p>
             <button
               type="button"
-              onClick={loadBriefs}
+              onClick={() => {
+                setIsLoading(true)
+                void loadBriefs()
+              }}
               className="rounded-lg bg-[#F3EEFD] px-4 py-2 text-sm font-semibold text-[#6C2BDA] hover:bg-[#E7DEFE]"
             >
               Coba Lagi
             </button>
           </div>
-        ) : filteredBriefs.length === 0 ? (
+        ) : briefs.length === 0 ? (
           <div className="flex min-h-[240px] flex-col items-center justify-center gap-3 px-5 text-center">
             <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F3EEFD] text-[#6C2BDA]">
               <FileText size={26} />
@@ -297,7 +316,7 @@ export default function ContentPage() {
           </div>
         ) : (
           <div className="divide-y divide-[#E5E7EB]">
-            {filteredBriefs.map((brief) => (
+            {briefs.map((brief) => (
               <article
                 key={brief.id}
                 className="flex flex-col gap-3 px-5 py-5 transition-colors hover:bg-[#FAF9FC] sm:flex-row sm:items-start sm:justify-between"
@@ -359,6 +378,22 @@ export default function ContentPage() {
             ))}
           </div>
         )}
+        {!isLoading && !error && pagination.total > 0 && (
+          <div className="flex flex-col gap-3 border-t border-[#E5E7EB] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-xs text-[#64748B]">
+              Menampilkan {(page - 1) * pagination.limit + 1}–{Math.min(page * pagination.limit, pagination.total)} dari {pagination.total} brief
+            </p>
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={() => setPage((current) => Math.max(1, current - 1))} disabled={page <= 1} className="rounded-lg border border-[#E5E7EB] px-3 py-2 text-xs font-semibold text-[#475569] disabled:cursor-not-allowed disabled:opacity-40">
+                Sebelumnya
+              </button>
+              <span className="text-xs text-[#64748B]">Halaman {page} dari {pagination.totalPages}</span>
+              <button type="button" onClick={() => setPage((current) => Math.min(pagination.totalPages, current + 1))} disabled={page >= pagination.totalPages} className="rounded-lg border border-[#E5E7EB] px-3 py-2 text-xs font-semibold text-[#475569] disabled:cursor-not-allowed disabled:opacity-40">
+                Berikutnya
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Add Brief Modal */}
@@ -371,11 +406,16 @@ export default function ContentPage() {
             }
           }}
         >
-          <div className="w-full max-w-[520px] overflow-hidden rounded-2xl bg-white shadow-2xl">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="add-brief-title"
+            className="w-full max-w-[520px] overflow-hidden rounded-2xl bg-white shadow-2xl"
+          >
             {/* Modal Header */}
             <div className="flex items-center justify-between border-b border-[#E5E7EB] px-6 py-5">
               <div>
-                <h2 className="text-lg font-bold text-[#1E293B]">
+                <h2 id="add-brief-title" className="text-lg font-bold text-[#1E293B]">
                   Tambah Brief
                 </h2>
                 <p className="mt-1 text-xs text-[#64748B]">
@@ -534,10 +574,15 @@ export default function ContentPage() {
             }
           }}
         >
-          <div className="w-full max-w-[600px] overflow-hidden rounded-2xl bg-white shadow-2xl">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="brief-detail-title"
+            className="w-full max-w-[600px] overflow-hidden rounded-2xl bg-white shadow-2xl"
+          >
             <div className="flex items-center justify-between border-b border-[#E5E7EB] px-6 py-5">
               <div>
-                <h2 className="text-lg font-bold text-[#1E293B]">
+                <h2 id="brief-detail-title" className="text-lg font-bold text-[#1E293B]">
                   Detail Brief
                 </h2>
                 <p className="mt-1 text-xs text-[#64748B]">
@@ -658,9 +703,14 @@ export default function ContentPage() {
       {/* Delete Confirmation Modal */}
       {briefToDelete && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 p-4 backdrop-blur-[2px]">
-          <div className="w-full max-w-[420px] overflow-hidden rounded-2xl bg-white shadow-2xl">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-brief-title"
+            className="w-full max-w-[420px] overflow-hidden rounded-2xl bg-white shadow-2xl"
+          >
             <div className="flex items-center justify-between border-b border-[#E5E7EB] px-6 py-5">
-              <h2 className="text-lg font-bold text-[#1E293B]">
+              <h2 id="delete-brief-title" className="text-lg font-bold text-[#1E293B]">
                 Hapus Brief
               </h2>
               <button
@@ -743,4 +793,3 @@ export default function ContentPage() {
     </div>
   )
 }
-

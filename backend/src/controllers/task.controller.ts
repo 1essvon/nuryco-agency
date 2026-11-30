@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express'
 import prisma from '../config/prisma'
+import { Prisma, TaskStatus, TaskPriority } from '@prisma/client'
 
 const taskStatuses = ['TODO', 'IN_PROGRESS', 'REVIEW', 'REVISION', 'COMPLETED']
 const taskPriorities = ['LOW', 'MEDIUM', 'HIGH', 'URGENT']
@@ -38,53 +39,135 @@ export async function getTasks(req: Request, res: Response) {
   try {
     if (!(await checkManager(req, res))) return
 
-    const tasks = await prisma.task.findMany({
-      include: {
-        project: {
-          select: {
-            id: true,
-            name: true,
-            status: true,
-            client: {
-              select: {
-                id: true,
-                name: true,
+    const requestedPage = Number.parseInt(String(req.query.page ?? '1'), 10) || 1
+    const page = Math.min(100000, Math.max(1, requestedPage))
+    const limit = Math.min(
+      100,
+      Math.max(1, Number.parseInt(String(req.query.limit ?? '10'), 10) || 10),
+    )
+    const search = String(req.query.search ?? '').trim()
+    const status = String(req.query.status ?? '').trim()
+    const priority = String(req.query.priority ?? '').trim()
+
+    if (status && !taskStatuses.includes(status)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Status task tidak valid',
+      })
+    }
+
+    if (priority && !taskPriorities.includes(priority)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Prioritas task tidak valid',
+      })
+    }
+
+    const where = {
+      ...(status ? { status: status as TaskStatus } : {}),
+      ...(priority ? { priority: priority as TaskPriority } : {}),
+      ...(search
+        ? {
+            OR: [
+              { title: { contains: search, mode: 'insensitive' as const } },
+              { project: { name: { contains: search, mode: 'insensitive' as const } } },
+              {
+                assignments: {
+                  some: {
+                    status: 'ACTIVE' as const,
+                    user: { name: { contains: search, mode: 'insensitive' as const } },
+                  },
+                },
+              },
+            ],
+          }
+        : {}),
+    }
+
+    const skip = (page - 1) * limit
+
+    const [tasks, total, statusCounts] = await Promise.all([
+      prisma.task.findMany({
+        where,
+        include: {
+          project: {
+            select: {
+              id: true,
+              name: true,
+              status: true,
+              client: {
+                select: {
+                  id: true,
+                  name: true,
+                },
               },
             },
           },
-        },
-        createdBy: {
-          select: {
-            id: true,
-            name: true,
+          createdBy: {
+            select: {
+              id: true,
+              name: true,
+            },
           },
-        },
-        assignments: {
-          where: { status: 'ACTIVE' },
-          include: {
-            user: {
-              select: {
-                id: true,
-                name: true,
-                email: true,
+          assignments: {
+            where: { status: 'ACTIVE' },
+            include: {
+              user: {
+                select: {
+                  id: true,
+                  name: true,
+                  email: true,
+                },
               },
             },
           },
-        },
-        _count: {
-          select: {
-            submissions: true,
-            assets: true,
+          _count: {
+            select: {
+              submissions: true,
+              assets: true,
+            },
           },
         },
-      },
-      orderBy: { createdAt: 'desc' },
-    })
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take: limit,
+      }),
+      prisma.task.count({ where }),
+      prisma.task.groupBy({
+        by: ['status'],
+        _count: { status: true },
+      }),
+    ])
+
+    const stats = {
+      total: 0,
+      todo: 0,
+      inProgress: 0,
+      review: 0,
+      revision: 0,
+      completed: 0,
+    }
+
+    for (const item of statusCounts) {
+      stats.total += item._count.status
+
+      if (item.status === 'TODO') stats.todo = item._count.status
+      if (item.status === 'IN_PROGRESS') stats.inProgress = item._count.status
+      if (item.status === 'REVIEW') stats.review = item._count.status
+      if (item.status === 'REVISION') stats.revision = item._count.status
+      if (item.status === 'COMPLETED') stats.completed = item._count.status
+    }
 
     return res.status(200).json({
       success: true,
       data: tasks,
-      total: tasks.length,
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit),
+      },
+      stats,
     })
   } catch (error) {
     console.error('Get tasks error:', error)
@@ -101,6 +184,13 @@ export async function getTaskById(req: Request, res: Response) {
     if (!(await checkManager(req, res))) return
 
     const id = String(req.params.id)
+
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
+      return res.status(400).json({
+        success: false,
+        message: 'ID task tidak valid',
+      })
+    }
 
     const task = await prisma.task.findUnique({
       where: { id },
@@ -176,16 +266,27 @@ export async function createTask(req: Request, res: Response) {
       deadline,
     } = req.body
 
+    const uuidRegex =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
     if (
       typeof title !== 'string' ||
       !title.trim() ||
+      title.trim().length > 200 ||
       typeof projectId !== 'string' ||
+      !uuidRegex.test(projectId) ||
       !Array.isArray(freelancerIds) ||
-      !freelancerIds.every((id: unknown) => typeof id === 'string')
+      freelancerIds.length > 50 ||
+      !freelancerIds.every(
+        (id: unknown) => typeof id === 'string' && uuidRegex.test(id),
+      ) ||
+      (description !== undefined &&
+        description !== null &&
+        (typeof description !== 'string' || description.length > 5000))
     ) {
       return res.status(400).json({
         success: false,
-        message: 'Judul, project, dan daftar freelancer tidak valid',
+        message: 'Data task tidak valid atau melebihi batas',
       })
     }
 
@@ -214,6 +315,18 @@ export async function createTask(req: Request, res: Response) {
       return res.status(400).json({
         success: false,
         message: 'Freelancer tidak valid atau sudah nonaktif',
+      })
+    }
+
+    if (
+      deadline !== undefined &&
+      deadline !== null &&
+      deadline !== '' &&
+      (typeof deadline !== 'string' || deadline.length > 100)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Deadline harus berupa string tanggal',
       })
     }
 
@@ -282,6 +395,16 @@ export async function updateTask(req: Request, res: Response) {
     if (!(await checkManager(req, res))) return
 
     const id = String(req.params.id)
+    const uuidRegex =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+    if (!uuidRegex.test(id)) {
+      return res.status(400).json({
+        success: false,
+        message: 'ID task tidak valid',
+      })
+    }
+
     const {
       title,
       description,
@@ -304,10 +427,24 @@ export async function updateTask(req: Request, res: Response) {
       })
     }
 
-    if (title !== undefined && (typeof title !== 'string' || !title.trim())) {
+    if (
+      title !== undefined &&
+      (typeof title !== 'string' || !title.trim() || title.trim().length > 200)
+    ) {
       return res.status(400).json({
         success: false,
-        message: 'Judul task tidak boleh kosong',
+        message: 'Judul task wajib diisi dan maksimal 200 karakter',
+      })
+    }
+
+    if (
+      description !== undefined &&
+      description !== null &&
+      (typeof description !== 'string' || description.length > 5000)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Deskripsi task maksimal 5000 karakter',
       })
     }
 
@@ -326,6 +463,13 @@ export async function updateTask(req: Request, res: Response) {
     }
 
     if (projectId !== undefined) {
+      if (typeof projectId !== 'string' || !uuidRegex.test(projectId)) {
+        return res.status(400).json({
+          success: false,
+          message: 'ID project tidak valid',
+        })
+      }
+
       const project = await prisma.project.findUnique({
         where: { id: projectId },
         select: { id: true },
@@ -344,7 +488,10 @@ export async function updateTask(req: Request, res: Response) {
     if (freelancerIds !== undefined) {
       if (
         !Array.isArray(freelancerIds) ||
-        !freelancerIds.every((userId: unknown) => typeof userId === 'string')
+        freelancerIds.length > 50 ||
+        !freelancerIds.every(
+          (userId: unknown) => typeof userId === 'string' && uuidRegex.test(userId),
+        )
       ) {
         return res.status(400).json({
           success: false,
@@ -365,6 +512,17 @@ export async function updateTask(req: Request, res: Response) {
     let parsedDeadline: Date | null | undefined
 
     if (deadline !== undefined) {
+      if (
+        deadline !== null &&
+        deadline !== '' &&
+        (typeof deadline !== 'string' || deadline.length > 100)
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: 'Deadline harus berupa string tanggal',
+        })
+      }
+
       parsedDeadline = deadline ? new Date(deadline) : null
 
       if (deadline && (!parsedDeadline || isNaN(parsedDeadline.getTime()))) {
@@ -475,28 +633,74 @@ export async function deleteTask(req: Request, res: Response) {
     if (!(await checkManager(req, res))) return
 
     const id = String(req.params.id)
+    const uuidRegex =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-    const task = await prisma.task.findUnique({
-      where: { id },
-      select: { id: true },
-    })
+    if (!uuidRegex.test(id)) {
+      return res.status(400).json({
+        success: false,
+        message: 'ID task tidak valid',
+      })
+    }
 
-    if (!task) {
+    const result = await prisma.$transaction(async (tx) => {
+      const task = await tx.task.findUnique({
+        where: { id },
+        select: { id: true },
+      })
+
+      if (!task) return 'NOT_FOUND'
+
+      const [submissionCount, helpRequestCount, takeoverCount, assignmentCount] =
+        await Promise.all([
+          tx.submission.count({ where: { taskId: id } }),
+          tx.helpRequest.count({ where: { taskId: id } }),
+          tx.takeover.count({ where: { taskId: id } }),
+          tx.taskAssignment.count({ where: { taskId: id } }),
+        ])
+
+      if (
+        submissionCount > 0 ||
+        helpRequestCount > 0 ||
+        takeoverCount > 0 ||
+        assignmentCount > 0
+      ) {
+        return 'HAS_HISTORY'
+      }
+
+      await tx.task.delete({ where: { id } })
+      return 'DELETED'
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
+
+    if (result === 'NOT_FOUND') {
       return res.status(404).json({
         success: false,
         message: 'Task tidak ditemukan',
       })
     }
 
-    await prisma.task.delete({
-      where: { id },
-    })
+    if (result === 'HAS_HISTORY') {
+      return res.status(409).json({
+        success: false,
+        message: 'Task tidak dapat dihapus karena memiliki riwayat assignment, submission, permintaan bantuan, atau takeover',
+      })
+    }
 
     return res.status(200).json({
       success: true,
       message: 'Task berhasil dihapus',
     })
   } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === 'P2034'
+    ) {
+      return res.status(409).json({
+        success: false,
+        message: 'Task berubah saat penghapusan. Muat ulang lalu coba kembali.',
+      })
+    }
+
     console.error('Delete task error:', error)
 
     return res.status(500).json({

@@ -2,6 +2,8 @@
 import type { Request, Response, NextFunction } from 'express'
 import jwt from 'jsonwebtoken'
 import prisma from '../config/prisma'
+import { authenticatedUserRateLimit } from '../utils/authenticated-rate-limit'
+import { getJwtSecret } from '../utils/jwt-secret'
 
 export async function authenticateToken(
   req: Request,
@@ -21,19 +23,19 @@ export async function authenticateToken(
     })
   }
 
-  const secret = process.env.JWT_SECRET
-
-  if (!secret) {
-    return res.status(500).json({
-      success: false,
-      message: 'JWT_SECRET is not configured',
-    })
-  }
-
   try {
-    const decoded = jwt.verify(token, secret)
+    const decoded = jwt.verify(token, getJwtSecret(), {
+      algorithms: ['HS256'],
+    })
 
-    if (typeof decoded === 'string' || !decoded.sub) {
+    if (
+      typeof decoded === 'string' ||
+      typeof decoded.sub !== 'string' ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(decoded.sub) ||
+      typeof decoded.tokenVersion !== 'number' ||
+      !Number.isInteger(decoded.tokenVersion) ||
+      decoded.tokenVersion < 0
+    ) {
       return res.status(401).json({
         success: false,
         message: 'Invalid token',
@@ -46,7 +48,7 @@ export async function authenticateToken(
     })
 
     if (!user || !user.isActive) {
-      return res.status(403).json({
+      return res.status(401).json({
         success: false,
         message: 'Account is inactive or unavailable',
       })
@@ -60,7 +62,7 @@ export async function authenticateToken(
     }
 
     req.authUserId = decoded.sub
-    next()
+    return authenticatedUserRateLimit(req, res, next)
   } catch (error) {
     if (error instanceof jwt.JsonWebTokenError || error instanceof jwt.TokenExpiredError) {
       return res.status(401).json({
@@ -94,7 +96,7 @@ export function authorizeRoles(...allowedRoles: string[]) {
       })
 
       if (!user || !user.isActive) {
-        return res.status(403).json({
+        return res.status(401).json({
           success: false,
           message: 'Account is inactive or unavailable',
         })

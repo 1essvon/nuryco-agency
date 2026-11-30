@@ -23,9 +23,37 @@ export interface UpdateFreelancerPayload {
   email: string
 }
 
-export async function getFreelancers(): Promise<Freelancer[]> {
-  const response = await api.get('/freelancers')
-  return response.data.data
+export interface FreelancerPagination {
+  page: number
+  limit: number
+  total: number
+  totalPages: number
+}
+
+export interface FreelancerStats {
+  total: number
+  active: number
+  inactive: number
+  assignments: number
+}
+
+export interface FreelancersResponse {
+  data: Freelancer[]
+  pagination: FreelancerPagination
+  stats: FreelancerStats
+}
+
+export interface GetFreelancersParams {
+  page?: number
+  limit?: number
+  search?: string
+}
+
+export async function getFreelancers(
+  params: GetFreelancersParams = {},
+): Promise<FreelancersResponse> {
+  const response = await api.get('/freelancers', { params })
+  return response.data
 }
 
 export async function createFreelancer(

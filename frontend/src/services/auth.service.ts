@@ -1,5 +1,12 @@
 
 import api from '@/lib/api'
+import {
+  clearAuthToken,
+  getAuthToken,
+  hasAuthToken,
+  replaceAuthToken,
+  storeAuthToken,
+} from './token-storage'
 
 export interface AuthUser {
   id: string
@@ -32,7 +39,7 @@ interface ProfileResponse {
 
 const authService = {
   // Login
-  async login(email: string, password: string): Promise<AuthUser> {
+  async login(email: string, password: string, rememberMe = false): Promise<AuthUser> {
     const response = await api.post<LoginResponse>('/auth/login', {
       email,
       password,
@@ -40,7 +47,7 @@ const authService = {
 
     const { token, user } = response.data.data
 
-    localStorage.setItem('nuryco_token', token)
+    storeAuthToken(token, rememberMe)
 
     return user
   },
@@ -67,21 +74,35 @@ const authService = {
     newPassword: string,
     confirmPassword: string,
   ): Promise<void> {
-    await api.put('/auth/change-password', {
+    const response = await api.put<{ data: { token: string } }>('/auth/change-password', {
       currentPassword,
       newPassword,
       confirmPassword,
     })
+    replaceAuthToken(response.data.data.token)
   },
 
   // Logout
-  logout(): void {
-    localStorage.removeItem('nuryco_token')
+  async logout(): Promise<void> {
+    const token = getAuthToken()
+    clearAuthToken()
+
+    if (token) {
+      await api.post(
+        '/auth/logout',
+        {},
+        { headers: { Authorization: `Bearer ${token}` } },
+      )
+    }
   },
 
   // Cek apakah token tersedia
   isAuthenticated(): boolean {
-    return !!localStorage.getItem('nuryco_token')
+    return hasAuthToken()
+  },
+
+  clearSession(): void {
+    clearAuthToken()
   },
 }
 

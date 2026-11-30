@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   Plus,
   Search,
@@ -22,6 +22,8 @@ import {
   type Task,
   type TaskStatus,
   type TaskPriority,
+  type TaskStats,
+  type TaskPagination,
 } from '@/services/task.service'
 import { getProjects, type Project } from '@/services/project.service'
 import { getFreelancers, type Freelancer } from '@/services/freelancer.service'
@@ -93,61 +95,92 @@ export default function TaskPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [search, setSearch] = useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('ALL')
   const [priorityFilter, setPriorityFilter] = useState('ALL')
+  const [page, setPage] = useState(1)
+  const [pagination, setPagination] = useState<TaskPagination>({
+    page: 1,
+    limit: 10,
+    total: 0,
+    totalPages: 0,
+  })
+  const [stats, setStats] = useState<TaskStats>({
+    total: 0,
+    todo: 0,
+    inProgress: 0,
+    review: 0,
+    revision: 0,
+    completed: 0,
+  })
   const [modalOpen, setModalOpen] = useState(false)
   const [editingTask, setEditingTask] = useState<Task | null>(null)
   const [form, setForm] = useState<FormData>(emptyForm)
   const [saving, setSaving] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<Task | null>(null)
+  const loadRequestId = useRef(0)
 
-  async function loadData() {
-    setLoading(true)
-    setError('')
+  const loadData = useCallback(async () => {
+    const requestId = ++loadRequestId.current
 
     try {
-      const [taskData, projectData, freelancerData] = await Promise.all([
-        getTasks(),
+      const [taskResponse, projectData, freelancerData] = await Promise.all([
+        getTasks({
+          page,
+          limit: 10,
+          search: debouncedSearch,
+          status: statusFilter === 'ALL' ? '' : (statusFilter as TaskStatus),
+          priority:
+            priorityFilter === 'ALL' ? '' : (priorityFilter as TaskPriority),
+        }),
         getProjects(),
         getFreelancers(),
       ])
 
-      setTasks(taskData)
-      setProjects(projectData)
-      setFreelancers(freelancerData.filter((f) => f.isActive))
+      if (requestId !== loadRequestId.current) return
+
+      const lastPage = Math.max(1, taskResponse.pagination.totalPages)
+
+      if (page > lastPage) {
+        setPage(lastPage)
+        return
+      }
+
+      setTasks(taskResponse.data)
+      setError('')
+      setPagination(taskResponse.pagination)
+      setStats(taskResponse.stats)
+      setProjects(projectData.data)
+      setFreelancers(freelancerData.data.filter((f) => f.isActive))
     } catch {
+      if (requestId !== loadRequestId.current) return
       setError('Gagal memuat data task. Pastikan backend berjalan.')
     } finally {
-      setLoading(false)
+      if (requestId === loadRequestId.current) setLoading(false)
     }
-  }
+  }, [page, debouncedSearch, statusFilter, priorityFilter])
 
   useEffect(() => {
-    loadData()
-  }, [])
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search.trim())
+      setPage(1)
+    }, 300)
 
-  const filteredTasks = tasks.filter((task) => {
-    const keyword = search.toLowerCase()
+    return () => clearTimeout(timer)
+  }, [search])
 
-    const matchesSearch =
-      task.title.toLowerCase().includes(keyword) ||
-      task.project.name.toLowerCase().includes(keyword) ||
-      task.assignments.some((a) => a.user.name.toLowerCase().includes(keyword))
+  useEffect(() => {
+    void Promise.resolve().then(() => {
+      setLoading(true)
+      return loadData()
+    })
+  }, [loadData])
 
-    const matchesStatus =
-      statusFilter === 'ALL' || task.status === statusFilter
-
-    const matchesPriority =
-      priorityFilter === 'ALL' || task.priority === priorityFilter
-
-    return matchesSearch && matchesStatus && matchesPriority
-  })
-
-  const totalTasks = tasks.length
-  const todoTasks = tasks.filter((t) => t.status === 'TODO').length
-  const progressTasks = tasks.filter((t) => t.status === 'IN_PROGRESS').length
-  const reviewTasks = tasks.filter((t) => t.status === 'REVIEW').length
-  const completedTasks = tasks.filter((t) => t.status === 'COMPLETED').length
+  const totalTasks = stats.total
+  const todoTasks = stats.todo
+  const progressTasks = stats.inProgress
+  const reviewTasks = stats.review
+  const completedTasks = stats.completed
 
   function openCreateModal() {
     setEditingTask(null)
@@ -183,6 +216,8 @@ export default function TaskPage() {
   }
 
   function toggleFreelancer(id: string) {
+    if (saving) return
+
     setForm((current) => ({
       ...current,
       freelancerIds: current.freelancerIds.includes(id)
@@ -347,7 +382,10 @@ export default function TaskPage() {
 
           <select
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
+            onChange={(e) => {
+              setStatusFilter(e.target.value)
+              setPage(1)
+            }}
             className="rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-[#6C2BDA]"
           >
             <option value="ALL">Semua Status</option>
@@ -360,7 +398,10 @@ export default function TaskPage() {
 
           <select
             value={priorityFilter}
-            onChange={(e) => setPriorityFilter(e.target.value)}
+            onChange={(e) => {
+              setPriorityFilter(e.target.value)
+              setPage(1)
+            }}
             className="rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-[#6C2BDA]"
           >
             <option value="ALL">Semua Prioritas</option>
@@ -386,7 +427,7 @@ export default function TaskPage() {
             <Loader2 size={20} className="animate-spin" />
             Memuat task...
           </div>
-        ) : filteredTasks.length === 0 ? (
+        ) : tasks.length === 0 ? (
           <div className="py-16 text-center">
             <ClipboardList className="mx-auto mb-3 text-gray-300" size={40} />
             <p className="font-medium text-gray-600">Belum ada task</p>
@@ -419,7 +460,7 @@ export default function TaskPage() {
               </thead>
 
               <tbody className="divide-y divide-gray-100">
-                {filteredTasks.map((task) => (
+                {tasks.map((task) => (
                   <tr key={task.id} className="transition hover:bg-gray-50">
                     <td className="px-5 py-4">
                       <p className="font-semibold text-gray-800">
@@ -519,9 +560,35 @@ export default function TaskPage() {
           </div>
         )}
 
-        {!loading && filteredTasks.length > 0 && (
-          <div className="border-t border-gray-100 px-5 py-3 text-xs text-gray-500">
-            Menampilkan {filteredTasks.length} dari {tasks.length} task
+        {!loading && pagination.total > 0 && (
+          <div className="flex flex-col gap-3 border-t border-gray-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-xs text-gray-500">
+              Menampilkan {(pagination.page - 1) * pagination.limit + 1}–{Math.min(pagination.page * pagination.limit, pagination.total)} dari {pagination.total} task
+            </p>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setPage((current) => Math.max(1, current - 1))}
+                disabled={page <= 1}
+                className="rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium text-gray-600 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Sebelumnya
+              </button>
+
+              <span className="px-2 text-xs font-medium text-gray-500">
+                Halaman {pagination.page} / {Math.max(1, pagination.totalPages)}
+              </span>
+
+              <button
+                type="button"
+                onClick={() => setPage((current) => Math.min(pagination.totalPages, current + 1))}
+                disabled={page >= pagination.totalPages}
+                className="rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium text-gray-600 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Berikutnya
+              </button>
+            </div>
           </div>
         )}
       </div>
@@ -529,12 +596,17 @@ export default function TaskPage() {
       {/* Delete Confirmation Modal */}
       {deleteTarget && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-task-title"
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
+          >
             <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-red-100 text-red-600">
               <Trash2 size={22} />
             </div>
 
-            <h2 className="text-lg font-bold text-gray-900">
+            <h2 id="delete-task-title" className="text-lg font-bold text-gray-900">
               Hapus Task?
             </h2>
             <p className="mt-2 text-sm leading-relaxed text-gray-500">
@@ -568,10 +640,15 @@ export default function TaskPage() {
       {/* Create/Edit Modal */}
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white shadow-xl">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="task-modal-title"
+            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white shadow-xl"
+          >
             <div className="sticky top-0 flex items-center justify-between border-b border-gray-100 bg-white px-6 py-4">
               <div>
-                <h2 className="text-lg font-bold text-gray-900">
+                <h2 id="task-modal-title" className="text-lg font-bold text-gray-900">
                   {editingTask ? 'Edit Task' : 'Tambah Task Baru'}
                 </h2>
                 <p className="mt-1 text-xs text-gray-500">
@@ -723,7 +800,9 @@ export default function TaskPage() {
                       return (
                         <label
                           key={freelancer.id}
-                          className={`flex cursor-pointer items-center gap-3 rounded-lg border p-3 transition ${
+                          className={`flex items-center gap-3 rounded-lg border p-3 transition ${
+                            saving ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'
+                          } ${
                             selected
                               ? 'border-purple-300 bg-purple-50'
                               : 'border-transparent hover:bg-gray-50'
@@ -733,6 +812,7 @@ export default function TaskPage() {
                             type="checkbox"
                             checked={selected}
                             onChange={() => toggleFreelancer(freelancer.id)}
+                            disabled={saving}
                             className="h-4 w-4 accent-[#6C2BDA]"
                           />
                           <div className="min-w-0 flex-1">

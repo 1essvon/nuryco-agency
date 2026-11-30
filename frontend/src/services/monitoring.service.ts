@@ -27,20 +27,60 @@ export interface MonitoringTask {
     id: string
     name: string
     client: string
-    branch: MonitoringBranch
+    branch: MonitoringBranch | null
   }
   freelancers: MonitoringFreelancer[]
   helpRequests: MonitoringHelpRequest[]
   hasOpenHelpRequest: boolean
 }
 
-export interface MonitoringData {
-  data: MonitoringTask[]
+export interface MonitoringPagination {
+  page: number
+  limit: number
   total: number
+  totalPages: number
 }
 
-export async function getMonitoringTasks(): Promise<MonitoringData> {
-  const response = await api.get('/monitoring/tasks')
+export interface MonitoringStats {
+  total: number
+  status: {
+    TODO: number
+    IN_PROGRESS: number
+    REVIEW: number
+    REVISION: number
+    COMPLETED: number
+  }
+  priority: {
+    LOW: number
+    MEDIUM: number
+    HIGH: number
+    URGENT: number
+  }
+}
+
+export interface MonitoringData {
+  success: boolean
+  data: MonitoringTask[]
+  branches: MonitoringBranch[]
+  pagination: MonitoringPagination
+  stats: MonitoringStats
+}
+
+export interface GetMonitoringParams {
+  page?: number
+  limit?: number
+  search?: string
+  status?: MonitoringTask['status'] | ''
+  priority?: MonitoringTask['priority'] | ''
+  branchId?: string
+}
+
+export async function getMonitoringTasks(
+  params?: GetMonitoringParams,
+): Promise<MonitoringData> {
+  const response = await api.get<MonitoringData>('/monitoring/tasks', {
+    params,
+  })
 
   return response.data
 }

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { UserRound, LockKeyhole, Save, Loader2, ShieldCheck, Eye, EyeOff } from 'lucide-react'
-import { useAuth } from '@/contexts/AuthContext'
+import { useAuth } from '@/contexts/useAuth'
 
 export default function SettingsPage() {
   const { user, updateProfile, changePassword } = useAuth()

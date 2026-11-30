@@ -1,28 +1,30 @@
-import { useState, type FormEvent } from 'react'
+import { lazy, Suspense, useState, type FormEvent } from 'react'
+import axios from 'axios'
 import {
   BrowserRouter,
   Navigate,
   Route,
   Routes,
   useNavigate,
+  useSearchParams,
 } from 'react-router-dom'
 import { Eye, EyeOff, LockKeyhole } from 'lucide-react'
-import { useAuth } from '@/contexts/AuthContext'
+import { useAuth } from '@/contexts/useAuth'
 import ProtectedRoute from '@/components/auth/ProtectedRoute'
 import DashboardLayout from '@/layouts/DashboardLayout'
-import DashboardPage from '@/pages/founder/DashboardPage'
-import MonitoringPage from '@/pages/founder/MonitoringPage'
-import ContentPage from '@/pages/founder/ContentPage'
-import ProjectPage from '@/pages/founder/ProjectPage'
-import ClientPage from '@/pages/founder/ClientPage'
-import FreelancerPage from '@/pages/founder/FreelancerPage'
-import TaskPage from '@/pages/founder/TaskPage'
-import ReviewPage from '@/pages/founder/ReviewPage'
-import FreelancerTaskPage from '@/pages/freelancer/FreelancerTaskPage'
-import SettingsPage from '@/pages/SettingsPage'
-
 import loginPanel from '@/assets/login-panel.png'
 import nurycoLogo from '@/assets/nuryco-logo.png'
+
+const DashboardPage = lazy(() => import('@/pages/founder/DashboardPage'))
+const MonitoringPage = lazy(() => import('@/pages/founder/MonitoringPage'))
+const ContentPage = lazy(() => import('@/pages/founder/ContentPage'))
+const ProjectPage = lazy(() => import('@/pages/founder/ProjectPage'))
+const ClientPage = lazy(() => import('@/pages/founder/ClientPage'))
+const FreelancerPage = lazy(() => import('@/pages/founder/FreelancerPage'))
+const TaskPage = lazy(() => import('@/pages/founder/TaskPage'))
+const ReviewPage = lazy(() => import('@/pages/founder/ReviewPage'))
+const FreelancerTaskPage = lazy(() => import('@/pages/freelancer/FreelancerTaskPage'))
+const SettingsPage = lazy(() => import('@/pages/SettingsPage'))
 
 function HomeRedirect() {
   const { user, isAuthenticated, isLoading } = useAuth()
@@ -54,11 +56,28 @@ function LoadingScreen() {
   )
 }
 
+function RouteLoadingScreen() {
+  return (
+    <main
+      className="flex min-h-[40vh] items-center justify-center"
+      aria-live="polite"
+      aria-busy="true"
+    >
+      <div className="flex items-center gap-3 rounded-xl border border-[#E9E7EF] bg-white px-5 py-4 text-sm text-[#64748B] shadow-sm">
+        <div className="h-5 w-5 animate-spin rounded-full border-2 border-[#E7DEFE] border-t-[#6C2BDA]" />
+        Memuat halaman...
+      </div>
+    </main>
+  )
+}
+
 function LoginPlaceholder() {
   const { user, login, isAuthenticated, isLoading } = useAuth()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const logoutUnconfirmed = searchParams.get('logout') === 'unconfirmed'
 
-  const [username, setUsername] = useState('')
+  const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [rememberMe, setRememberMe] = useState(false)
@@ -82,32 +101,27 @@ function LoginPlaceholder() {
     event.preventDefault()
     setError('')
 
-    if (!username.trim() || !password) {
-      setError('Nama pengguna dan kata sandi wajib diisi.')
+    if (!email.trim() || !password) {
+      setError('Email dan kata sandi wajib diisi.')
       return
     }
 
     setIsSubmitting(true)
 
     try {
-      const loggedInUser = await login(username.trim(), password)
+      const loggedInUser = await login(email.trim(), password, rememberMe)
       navigate(
         loggedInUser.role === 'FREELANCER'
           ? '/freelancer/tasks'
           : '/dashboard',
         { replace: true },
       )
-    } catch (err) {
-      const error = err as {
-        response?: { status?: number }
-        message?: string
-      }
-
-      if (error.response?.status === 401) {
+    } catch (err: unknown) {
+      if (axios.isAxiosError(err) && err.response?.status === 401) {
         setError(
-          'Nama pengguna atau kata sandi tidak sesuai. Periksa kembali data Anda.',
+          'Email atau kata sandi tidak sesuai. Periksa kembali data Anda.',
         )
-      } else if (!error.response) {
+      } else if (axios.isAxiosError(err) && !err.response) {
         setError(
           'Tidak dapat terhubung ke server. Periksa koneksi Anda dan coba kembali.',
         )
@@ -166,29 +180,35 @@ function LoginPlaceholder() {
               </p>
             </div>
 
+            {logoutUnconfirmed && (
+              <p role="alert" className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                Token lokal telah dihapus, tetapi server belum mengonfirmasi pencabutan sesi. Token yang sudah tersalin mungkin masih berlaku sampai kedaluwarsa.
+              </p>
+            )}
+
             {/* Login Form */}
             <form onSubmit={handleSubmit} className="space-y-0">
 
-              {/* Username */}
+              {/* Email */}
               <div className="mb-[10px]">
                 <label
-                  htmlFor="username"
+                  htmlFor="email"
                   className="mb-[6px] block text-xs font-semibold leading-[18px] text-[#1E293B]"
                 >
-                  Nama pengguna
+                  Email
                 </label>
 
                 <input
-                  id="username"
-                  type="text"
-                  autoComplete="username"
+                  id="email"
+                  type="email"
+                  autoComplete="email"
                   autoFocus
-                  value={username}
+                  value={email}
                   onChange={(event) => {
-                    setUsername(event.target.value)
+                    setEmail(event.target.value)
                     setError('')
                   }}
-                  placeholder="Masukkan nama pengguna"
+                  placeholder="Masukkan email"
                   className="h-11 w-full rounded-xl border border-[#E5E7EB] bg-white px-4 text-sm text-[#1E293B] outline-none transition-colors placeholder:text-[#9CA3AF] focus:border-[#6C2BDA] focus:ring-2 focus:ring-[#6C2BDA]/10"
                   required
                 />
@@ -252,7 +272,7 @@ function LoginPlaceholder() {
                   </span>
                 </label>
 
-                <span className="cursor-pointer text-sm font-semibold text-[#6C2BDA]">
+                <span className="text-sm font-semibold text-[#94A3B8]" aria-disabled="true">
                   Lupa kata sandi?
                 </span>
               </div>
@@ -345,6 +365,11 @@ function AppRoutes() {
           <Route path="/freelancers" element={<FreelancerPage />} />
           <Route path="/tasks" element={<TaskPage />} />
           <Route path="/reviews" element={<ReviewPage />} />
+        </Route>
+      </Route>
+
+      <Route element={<ProtectedRoute />}>
+        <Route element={<DashboardLayout />}>
           <Route path="/settings" element={<SettingsPage />} />
         </Route>
       </Route>
@@ -352,7 +377,6 @@ function AppRoutes() {
       <Route element={<ProtectedRoute allowedRoles={['FREELANCER']} />}>
         <Route element={<DashboardLayout />}>
           <Route path="/freelancer/tasks" element={<FreelancerTaskPage />} />
-          <Route path="/settings" element={<SettingsPage />} />
         </Route>
       </Route>
 
@@ -364,7 +388,9 @@ function AppRoutes() {
 function App() {
   return (
     <BrowserRouter>
-      <AppRoutes />
+      <Suspense fallback={<RouteLoadingScreen />}>
+        <AppRoutes />
+      </Suspense>
     </BrowserRouter>
   )
 }

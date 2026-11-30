@@ -15,14 +15,36 @@ export interface Client {
   branches: Branch[]
 }
 
-interface ClientsResponse {
-  success: boolean
-  data: Client[]
+export interface ClientPagination {
+  page: number
+  limit: number
+  total: number
+  totalPages: number
 }
 
-export async function getClients(): Promise<Client[]> {
-  const response = await api.get<ClientsResponse>('/clients')
-  return response.data.data
+export interface ClientStats {
+  total: number
+  totalBranches: number
+}
+
+export interface ClientsResponse {
+  success: boolean
+  data: Client[]
+  pagination: ClientPagination
+  stats: ClientStats
+}
+
+export interface GetClientsParams {
+  page?: number
+  limit?: number
+  search?: string
+}
+
+export async function getClients(
+  params: GetClientsParams = {},
+): Promise<ClientsResponse> {
+  const response = await api.get<ClientsResponse>('/clients', { params })
+  return response.data
 }
 
 export interface CreateClientInput {

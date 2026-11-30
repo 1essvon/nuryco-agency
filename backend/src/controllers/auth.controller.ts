@@ -8,6 +8,7 @@ import {
   updateProfileSchema,
   changePasswordSchema,
 } from '../utils/profile.validation'
+import { getJwtSecret } from '../utils/jwt-secret'
 
 export async function login(req: Request, res: Response) {
   const validation = loginSchema.safeParse(req.body)
@@ -25,7 +26,7 @@ export async function login(req: Request, res: Response) {
   try {
     const user = await prisma.user.findUnique({
       where: {
-        email: email.toLowerCase(),
+        email,
       },
     })
 
@@ -37,9 +38,9 @@ export async function login(req: Request, res: Response) {
     }
 
     if (!user.isActive) {
-      return res.status(403).json({
+      return res.status(401).json({
         success: false,
-        message: 'Akun tidak aktif',
+        message: 'Email atau password salah',
       })
     }
 
@@ -55,19 +56,13 @@ export async function login(req: Request, res: Response) {
       })
     }
 
-    const secret = process.env.JWT_SECRET
-
-    if (!secret) {
-      throw new Error('JWT_SECRET is not configured')
-    }
-
     const token = jwt.sign(
       {
         sub: user.id,
         role: user.role,
         tokenVersion: user.tokenVersion,
       },
-      secret,
+      getJwtSecret(),
       {
         expiresIn: (process.env.JWT_EXPIRES_IN || '1d') as jwt.SignOptions['expiresIn'],
       },
@@ -175,17 +170,35 @@ export async function changePassword(req: Request, res: Response) {
 
     const hashedPassword = await bcrypt.hash(newPassword, 10)
 
-    await prisma.user.update({
+    const updatedUser = await prisma.user.update({
       where: { id: req.authUserId },
       data: {
         password: hashedPassword,
         tokenVersion: { increment: 1 },
       },
+      select: {
+        id: true,
+        role: true,
+        tokenVersion: true,
+      },
     })
+
+    const token = jwt.sign(
+      {
+        sub: updatedUser.id,
+        role: updatedUser.role,
+        tokenVersion: updatedUser.tokenVersion,
+      },
+      getJwtSecret(),
+      {
+        expiresIn: (process.env.JWT_EXPIRES_IN || '1d') as jwt.SignOptions['expiresIn'],
+      },
+    )
 
     return res.status(200).json({
       success: true,
       message: 'Password berhasil diperbarui',
+      data: { token },
     })
   } catch (error) {
     console.error('Change password error:', error)
@@ -193,6 +206,28 @@ export async function changePassword(req: Request, res: Response) {
     return res.status(500).json({
       success: false,
       message: 'Gagal mengubah password',
+    })
+  }
+}
+
+export async function logout(req: Request, res: Response) {
+  try {
+    await prisma.user.update({
+      where: { id: req.authUserId },
+      data: { tokenVersion: { increment: 1 } },
+      select: { id: true },
+    })
+
+    return res.status(200).json({
+      success: true,
+      message: 'Logout berhasil',
+    })
+  } catch (error) {
+    console.error('Logout error:', error)
+
+    return res.status(500).json({
+      success: false,
+      message: 'Gagal mengakhiri sesi',
     })
   }
 }

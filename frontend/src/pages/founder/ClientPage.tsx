@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import axios from 'axios'
 import {
   Building2,
   Plus,
@@ -18,6 +19,11 @@ export default function ClientPage() {
   const [clients, setClients] = useState<Client[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [search, setSearch] = useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
+  const [page, setPage] = useState(1)
+  const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 0 })
+  const [stats, setStats] = useState({ total: 0, totalBranches: 0 })
   const [showClientModal, setShowClientModal] = useState(false)
   const [showBranchModal, setShowBranchModal] = useState(false)
   const [selectedClient, setSelectedClient] = useState<Client | null>(null)
@@ -33,25 +39,46 @@ export default function ClientPage() {
     name: '',
     address: '',
   })
+  const loadRequestId = useRef(0)
 
-  async function loadClients() {
-    setLoading(true)
-    setError('')
+  const loadClients = useCallback(async () => {
+    const requestId = ++loadRequestId.current
 
     try {
-      const data = await getClients()
-      setClients(data)
+      const response = await getClients({ page, limit: 10, search: debouncedSearch })
+      if (requestId !== loadRequestId.current) return
+
+      setClients(response.data)
+      setError('')
+      setPagination(response.pagination)
+      setStats(response.stats)
+
+      if (page > Math.max(1, response.pagination.totalPages)) {
+        setPage(Math.max(1, response.pagination.totalPages))
+      }
     } catch (err) {
+      if (requestId !== loadRequestId.current) return
       console.error('Load clients error:', err)
       setError('Gagal memuat data client.')
     } finally {
-      setLoading(false)
+      if (requestId === loadRequestId.current) setLoading(false)
     }
-  }
+  }, [page, debouncedSearch])
 
   useEffect(() => {
-    loadClients()
-  }, [])
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(search.trim())
+      setPage(1)
+    }, 300)
+    return () => window.clearTimeout(timer)
+  }, [search])
+
+  useEffect(() => {
+    void Promise.resolve().then(() => {
+      setLoading(true)
+      return loadClients()
+    })
+  }, [loadClients])
 
   async function handleCreateClient(e: React.FormEvent) {
     e.preventDefault()
@@ -67,9 +94,11 @@ export default function ClientPage() {
       setClientForm({ name: '', description: '' })
       setShowClientModal(false)
       await loadClients()
-    } catch (err: any) {
+    } catch (err: unknown) {
       setFormError(
-        err.response?.data?.message || 'Gagal membuat client.',
+        axios.isAxiosError<{ message?: string }>(err)
+          ? err.response?.data?.message || 'Gagal membuat client.'
+          : 'Gagal membuat client.',
       )
     } finally {
       setSaving(false)
@@ -94,9 +123,11 @@ export default function ClientPage() {
       setShowBranchModal(false)
       setSelectedClient(null)
       await loadClients()
-    } catch (err: any) {
+    } catch (err: unknown) {
       setFormError(
-        err.response?.data?.message || 'Gagal membuat branch.',
+        axios.isAxiosError<{ message?: string }>(err)
+          ? err.response?.data?.message || 'Gagal membuat branch.'
+          : 'Gagal membuat branch.',
       )
     } finally {
       setSaving(false)
@@ -125,7 +156,10 @@ export default function ClientPage() {
 
         <div className="flex gap-2">
           <button
-            onClick={loadClients}
+            onClick={() => {
+              setLoading(true)
+              void loadClients()
+            }}
             disabled={loading}
             className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#E5E7EB] bg-white px-4 text-sm font-medium text-[#475569] transition hover:bg-[#F8FAFC] disabled:opacity-50"
           >
@@ -157,7 +191,7 @@ export default function ClientPage() {
             <div>
               <p className="text-sm text-[#64748B]">Total Client</p>
               <p className="text-2xl font-bold text-[#1E293B]">
-                {clients.length}
+                {stats.total}
               </p>
             </div>
           </div>
@@ -171,14 +205,23 @@ export default function ClientPage() {
             <div>
               <p className="text-sm text-[#64748B]">Total Branch</p>
               <p className="text-2xl font-bold text-[#1E293B]">
-                {clients.reduce(
-                  (total, client) => total + client.branches.length,
-                  0,
-                )}
+                {stats.totalBranches}
               </p>
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Search */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <input
+          type="search"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Cari nama client..."
+          className="h-11 w-full rounded-xl border border-[#E5E7EB] bg-white px-4 text-sm outline-none focus:border-[#6C2BDA] sm:max-w-md"
+        />
+        <p className="text-sm text-[#64748B]">{pagination.total} client ditemukan</p>
       </div>
 
       {/* Client List */}
@@ -191,7 +234,10 @@ export default function ClientPage() {
         <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-center">
           <p className="text-sm text-red-600">{error}</p>
           <button
-            onClick={loadClients}
+            onClick={() => {
+              setLoading(true)
+              void loadClients()
+            }}
             className="mt-3 text-sm font-medium text-red-700 underline"
           >
             Coba lagi
@@ -291,12 +337,44 @@ export default function ClientPage() {
         </div>
       )}
 
+      {!loading && !error && pagination.total > 0 && (
+        <div className="flex flex-col gap-3 rounded-xl border border-[#E5E7EB] bg-white px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-xs text-[#64748B]">
+            Menampilkan {(page - 1) * pagination.limit + 1}–{Math.min(page * pagination.limit, pagination.total)} dari {pagination.total} client
+          </p>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setPage((current) => Math.max(1, current - 1))}
+              disabled={page <= 1}
+              className="rounded-lg border border-[#E5E7EB] px-3 py-2 text-xs font-semibold text-[#475569] disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Sebelumnya
+            </button>
+            <span className="text-xs text-[#64748B]">Halaman {page} dari {pagination.totalPages}</span>
+            <button
+              type="button"
+              onClick={() => setPage((current) => Math.min(pagination.totalPages, current + 1))}
+              disabled={page >= pagination.totalPages}
+              className="rounded-lg border border-[#E5E7EB] px-3 py-2 text-xs font-semibold text-[#475569] disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Berikutnya
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Create Client Modal */}
       {showClientModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="create-client-title"
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"
+          >
             <div className="mb-5 flex items-center justify-between">
-              <h2 className="text-lg font-bold text-[#1E293B]">
+              <h2 id="create-client-title" className="text-lg font-bold text-[#1E293B]">
                 Tambah Client
               </h2>
               <button
@@ -372,10 +450,15 @@ export default function ClientPage() {
       {/* Create Branch Modal */}
       {showBranchModal && selectedClient && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="create-branch-title"
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"
+          >
             <div className="mb-5 flex items-center justify-between">
               <div>
-                <h2 className="text-lg font-bold text-[#1E293B]">
+                <h2 id="create-branch-title" className="text-lg font-bold text-[#1E293B]">
                   Tambah Branch
                 </h2>
                 <p className="mt-1 text-sm text-[#64748B]">

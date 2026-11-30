@@ -81,10 +81,35 @@ export interface UpdateTaskInput {
   deadline?: string | null
 }
 
-interface TasksResponse {
+export interface TaskPagination {
+  page: number
+  limit: number
+  total: number
+  totalPages: number
+}
+
+export interface TaskStats {
+  total: number
+  todo: number
+  inProgress: number
+  review: number
+  revision: number
+  completed: number
+}
+
+export interface TaskListResponse {
   success: boolean
   data: Task[]
-  total: number
+  pagination: TaskPagination
+  stats: TaskStats
+}
+
+export interface GetTasksParams {
+  page?: number
+  limit?: number
+  search?: string
+  status?: TaskStatus | ''
+  priority?: TaskPriority | ''
 }
 
 interface TaskResponse {
@@ -92,9 +117,11 @@ interface TaskResponse {
   data: Task
 }
 
-export async function getTasks(): Promise<Task[]> {
-  const response = await api.get<TasksResponse>('/tasks')
-  return response.data.data
+export async function getTasks(
+  params?: GetTasksParams,
+): Promise<TaskListResponse> {
+  const response = await api.get<TaskListResponse>('/tasks', { params })
+  return response.data
 }
 
 export async function getTaskById(id: string): Promise<Task> {

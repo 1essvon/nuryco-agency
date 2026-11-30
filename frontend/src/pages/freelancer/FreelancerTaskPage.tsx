@@ -1,4 +1,6 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import axios from 'axios'
+import { getSafeExternalUrl } from '@/lib/safe-url'
 import {
   Search,
   ClipboardList,
@@ -83,23 +85,31 @@ export default function FreelancerTaskPage() {
   const [submitting, setSubmitting] = useState(false)
   const [submissionError, setSubmissionError] = useState('')
   const [submissionSuccess, setSubmissionSuccess] = useState('')
+  const loadRequestId = useRef(0)
 
-  async function loadTasks() {
+  async function loadTasks(): Promise<boolean> {
+    const requestId = ++loadRequestId.current
     try {
-      setError('')
       const data = await freelancerPortalService.getTasks()
+      if (requestId !== loadRequestId.current) return false
       setTasks(data)
-    } catch (err: any) {
+      setError('')
+      return true
+    } catch (err: unknown) {
+      if (requestId !== loadRequestId.current) return false
       setError(
-        err.response?.data?.message || 'Gagal mengambil daftar task',
+        axios.isAxiosError<{ message?: string }>(err)
+          ? err.response?.data?.message || 'Gagal mengambil daftar task'
+          : 'Gagal mengambil daftar task',
       )
+      return false
     } finally {
-      setLoading(false)
+      if (requestId === loadRequestId.current) setLoading(false)
     }
   }
 
   useEffect(() => {
-    loadTasks()
+    void Promise.resolve().then(() => loadTasks())
   }, [])
 
   const filteredTasks = tasks.filter((task) => {
@@ -160,21 +170,37 @@ export default function FreelancerTaskPage() {
       })
 
       setSubmissionSuccess('Submission berhasil dikirim!')
+      setSubmissionUrl('')
+      setSubmissionNotes('')
+    } catch (err: unknown) {
+      setSubmissionError(
+        axios.isAxiosError<{ message?: string }>(err)
+          ? err.response?.data?.message || 'Gagal mengirim submission'
+          : 'Gagal mengirim submission',
+      )
+      return
+    } finally {
+      setSubmitting(false)
+    }
 
-      await loadTasks()
+    const tasksRefreshed = await loadTasks()
 
+    if (!tasksRefreshed) {
+      setSubmissionError(
+        'Submission berhasil dikirim, tetapi daftar task gagal diperbarui. Muat ulang untuk melihat status terbaru.',
+      )
+      return
+    }
+
+    try {
       const refreshedTask = await freelancerPortalService.getTaskById(
         selectedTask.id,
       )
       setSelectedTask(refreshedTask)
-      setSubmissionUrl('')
-      setSubmissionNotes('')
-    } catch (err: any) {
+    } catch {
       setSubmissionError(
-        err.response?.data?.message || 'Gagal mengirim submission',
+        'Submission berhasil dikirim, tetapi detail task gagal diperbarui. Muat ulang untuk melihat status terbaru.',
       )
-    } finally {
-      setSubmitting(false)
     }
   }
 
@@ -198,7 +224,10 @@ export default function FreelancerTaskPage() {
         </div>
 
         <button
-          onClick={loadTasks}
+          onClick={() => {
+            setLoading(true)
+            void loadTasks()
+          }}
           className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50"
         >
           <RefreshCw className="h-4 w-4" />
@@ -366,10 +395,15 @@ export default function FreelancerTaskPage() {
       {/* Task Detail Modal */}
       {selectedTask && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="freelancer-task-title"
+            className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl"
+          >
             <div className="flex items-start justify-between border-b border-gray-200 p-5">
               <div>
-                <h2 className="text-lg font-bold text-gray-900">
+                <h2 id="freelancer-task-title" className="text-lg font-bold text-gray-900">
                   {selectedTask.title}
                 </h2>
                 <p className="mt-1 text-sm text-gray-500">
@@ -437,7 +471,7 @@ export default function FreelancerTaskPage() {
                     {selectedTask.assets.map((asset) => (
                       <a
                         key={asset.id}
-                        href={asset.fileUrl}
+                        href={getSafeExternalUrl(asset.fileUrl) ?? undefined}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="flex items-center justify-between rounded-lg border border-gray-200 p-3 text-sm text-indigo-600 transition hover:bg-indigo-50"
@@ -621,7 +655,7 @@ function SubmissionHistory({
       </div>
 
       <a
-        href={submission.fileUrl}
+        href={getSafeExternalUrl(submission.fileUrl) ?? undefined}
         target="_blank"
         rel="noopener noreferrer"
         className="mt-2 inline-flex items-center gap-1 text-sm text-indigo-600 hover:underline"

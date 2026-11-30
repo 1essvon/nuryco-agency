@@ -5,11 +5,12 @@ import {
   createFreelancerSubmission,
   getFreelancerSubmissions,
 } from '../controllers/freelancer-portal.controller'
-import { authenticateToken } from '../middleware/auth.middleware'
+import { authenticateToken, authorizeRoles } from '../middleware/auth.middleware'
 
 const router = Router()
 
 router.use(authenticateToken)
+router.use(authorizeRoles('FREELANCER'))
 
 router.get('/tasks', getFreelancerTasks)
 router.get('/tasks/:id', getFreelancerTaskById)

@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import axios from 'axios'
 import {
   Users,
   UserPlus,
@@ -23,6 +24,20 @@ export default function FreelancerPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [search, setSearch] = useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
+  const [page, setPage] = useState(1)
+  const [pagination, setPagination] = useState({
+    page: 1,
+    limit: 10,
+    total: 0,
+    totalPages: 0,
+  })
+  const [stats, setStats] = useState({
+    total: 0,
+    active: 0,
+    inactive: 0,
+    assignments: 0,
+  })
   const [showModal, setShowModal] = useState(false)
   const [editing, setEditing] = useState<Freelancer | null>(null)
   const [saving, setSaving] = useState(false)
@@ -32,47 +47,57 @@ export default function FreelancerPage() {
     email: '',
     password: '',
   })
+  const loadRequestId = useRef(0)
 
-  async function loadFreelancers() {
-    setLoading(true)
-    setError('')
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search.trim())
+      setPage(1)
+    }, 300)
+
+    return () => clearTimeout(timer)
+  }, [search])
+
+  const loadFreelancers = useCallback(async () => {
+    const requestId = ++loadRequestId.current
 
     try {
-      setFreelancers(await getFreelancers())
+      const response = await getFreelancers({
+        page,
+        limit: 10,
+        search: debouncedSearch,
+      })
+
+      if (requestId !== loadRequestId.current) return
+
+      setFreelancers(response.data)
+      setError('')
+      setPagination(response.pagination)
+      setStats(response.stats)
+
+      if (response.pagination.totalPages > 0 &&
+          page > response.pagination.totalPages) {
+        setPage(response.pagination.totalPages)
+      }
     } catch (err) {
+      if (requestId !== loadRequestId.current) return
       console.error('Load freelancers error:', err)
       setError('Gagal memuat data freelancer.')
     } finally {
-      setLoading(false)
+      if (requestId === loadRequestId.current) setLoading(false)
     }
-  }
+  }, [page, debouncedSearch])
 
   useEffect(() => {
-    loadFreelancers()
-  }, [])
+    void Promise.resolve().then(() => {
+      setLoading(true)
+      return loadFreelancers()
+    })
+  }, [loadFreelancers])
 
-  const filteredFreelancers = useMemo(() => {
-    const keyword = search.trim().toLowerCase()
-
-    if (!keyword) return freelancers
-
-    return freelancers.filter((freelancer) =>
-      `${freelancer.name} ${freelancer.email}`
-        .toLowerCase()
-        .includes(keyword),
-    )
-  }, [freelancers, search])
-
-  const activeCount = freelancers.filter(
-    (freelancer) => freelancer.isActive,
-  ).length
-
-  const inactiveCount = freelancers.length - activeCount
-
-  const assignmentCount = freelancers.reduce(
-    (total, freelancer) => total + freelancer._count.assignments,
-    0,
-  )
+  const activeCount = stats.active
+  const inactiveCount = stats.inactive
+  const assignmentCount = stats.assignments
 
   function openCreateModal() {
     setEditing(null)
@@ -113,9 +138,11 @@ export default function FreelancerPage() {
 
       setShowModal(false)
       await loadFreelancers()
-    } catch (err: any) {
+    } catch (err: unknown) {
       setFormError(
-        err.response?.data?.message || 'Gagal menyimpan freelancer.',
+        axios.isAxiosError<{ message?: string }>(err)
+          ? err.response?.data?.message || 'Gagal menyimpan freelancer.'
+          : 'Gagal menyimpan freelancer.',
       )
     } finally {
       setSaving(false)
@@ -126,9 +153,11 @@ export default function FreelancerPage() {
     try {
       await toggleFreelancerStatus(freelancer.id)
       await loadFreelancers()
-    } catch (err: any) {
+    } catch (err: unknown) {
       setError(
-        err.response?.data?.message || 'Gagal mengubah status akun.',
+        axios.isAxiosError<{ message?: string }>(err)
+          ? err.response?.data?.message || 'Gagal mengubah status akun.'
+          : 'Gagal mengubah status akun.',
       )
     }
   }
@@ -148,7 +177,10 @@ export default function FreelancerPage() {
 
         <div className="flex gap-2">
           <button
-            onClick={loadFreelancers}
+            onClick={() => {
+              setLoading(true)
+              void loadFreelancers()
+            }}
             disabled={loading}
             className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#E5E7EB] bg-white px-4 text-sm font-medium text-[#475569] transition hover:bg-[#F8FAFC] disabled:opacity-50"
           >
@@ -174,7 +206,7 @@ export default function FreelancerPage() {
         {[
           {
             label: 'Total Freelancer',
-            value: freelancers.length,
+            value: stats.total,
             icon: Users,
             color: 'purple',
           },
@@ -259,13 +291,16 @@ export default function FreelancerPage() {
           <div className="rounded-xl bg-red-50 p-6 text-center text-sm text-red-600">
             {error}
             <button
-              onClick={loadFreelancers}
+              onClick={() => {
+                setLoading(true)
+                void loadFreelancers()
+              }}
               className="mt-2 block w-full font-medium underline"
             >
               Coba lagi
             </button>
           </div>
-        ) : filteredFreelancers.length === 0 ? (
+        ) : freelancers.length === 0 ? (
           <div className="p-12 text-center">
             <Users size={40} className="mx-auto text-[#CBD5E1]" />
 
@@ -308,7 +343,7 @@ export default function FreelancerPage() {
               </thead>
 
               <tbody>
-                {filteredFreelancers.map((freelancer) => (
+                {freelancers.map((freelancer) => (
                   <tr
                     key={freelancer.id}
                     className="border-b border-[#F1F5F9] last:border-0 hover:bg-[#FAFAFC]"
@@ -397,6 +432,41 @@ export default function FreelancerPage() {
             </table>
           </div>
         )}
+        {!loading && !error && pagination.total > 0 && (
+          <div className="mt-4 flex flex-col gap-3 border-t border-[#E5E7EB] pt-4 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm text-[#64748B]">
+              Menampilkan {(page - 1) * pagination.limit + 1}–
+              {Math.min(page * pagination.limit, pagination.total)} dari{' '}
+              {pagination.total} freelancer
+            </p>
+
+            <div className="flex items-center justify-end gap-2">
+              <button
+                onClick={() => setPage((current) => Math.max(1, current - 1))}
+                disabled={page <= 1 || loading}
+                className="rounded-lg border border-[#E5E7EB] px-3 py-2 text-sm font-medium text-[#475569] hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Sebelumnya
+              </button>
+
+              <span className="px-2 text-sm text-[#64748B]">
+                {page} / {pagination.totalPages}
+              </span>
+
+              <button
+                onClick={() =>
+                  setPage((current) =>
+                    Math.min(pagination.totalPages, current + 1),
+                  )
+                }
+                disabled={page >= pagination.totalPages || loading}
+                className="rounded-lg border border-[#E5E7EB] px-3 py-2 text-sm font-medium text-[#475569] hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Berikutnya
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Modal */}
@@ -406,11 +476,14 @@ export default function FreelancerPage() {
           onClick={() => !saving && setShowModal(false)}
         >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="freelancer-modal-title"
             className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-5 flex items-center justify-between">
-              <h2 className="text-lg font-bold text-[#1E293B]">
+              <h2 id="freelancer-modal-title" className="text-lg font-bold text-[#1E293B]">
                 {editing ? 'Edit Freelancer' : 'Tambah Freelancer'}
               </h2>
 

@@ -5,9 +5,13 @@ export const updateProfileSchema = z.object({
 })
 
 export const changePasswordSchema = z.object({
-  currentPassword: z.string().min(1, 'Password lama wajib diisi'),
-  newPassword: z.string().min(8, 'Password baru minimal 8 karakter'),
-  confirmPassword: z.string().min(1, 'Konfirmasi password wajib diisi'),
+  currentPassword: z.string()
+    .min(1, 'Password lama wajib diisi')
+    .refine((value) => Buffer.byteLength(value, 'utf8') <= 72, 'Password lama terlalu panjang'),
+  newPassword: z.string()
+    .min(8, 'Password baru minimal 8 karakter')
+    .refine((value) => Buffer.byteLength(value, 'utf8') <= 72, 'Password baru maksimal 72 byte'),
+  confirmPassword: z.string().min(1, 'Konfirmasi password wajib diisi').max(1024, 'Konfirmasi password terlalu panjang'),
 }).refine((data) => data.newPassword === data.confirmPassword, {
   message: 'Konfirmasi password tidak cocok',
   path: ['confirmPassword'],

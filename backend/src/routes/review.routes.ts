@@ -5,11 +5,12 @@ import {
   approveSubmission,
   rejectSubmission,
 } from '../controllers/review.controller'
-import { authenticateToken } from '../middleware/auth.middleware'
+import { authenticateToken, authorizeRoles } from '../middleware/auth.middleware'
 
 const router = Router()
 
 router.use(authenticateToken)
+router.use(authorizeRoles('FOUNDER', 'MANAGEMENT'))
 
 router.get('/', getReviews)
 router.get('/:id', getReviewById)

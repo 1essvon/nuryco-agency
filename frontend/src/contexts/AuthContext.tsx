@@ -1,28 +1,11 @@
 import {
-  createContext,
-  useContext,
   useEffect,
   useState,
   type ReactNode,
 } from 'react'
 import axios from 'axios'
 import authService, { type AuthUser } from '@/services/auth.service'
-
-interface AuthContextType {
-  user: AuthUser | null
-  isAuthenticated: boolean
-  isLoading: boolean
-  login: (email: string, password: string) => Promise<AuthUser>
-  updateProfile: (name: string) => Promise<AuthUser>
-  changePassword: (
-    currentPassword: string,
-    newPassword: string,
-    confirmPassword: string,
-  ) => Promise<void>
-  logout: () => void
-}
-
-const AuthContext = createContext<AuthContextType | undefined>(undefined)
+import AuthContext, { type AuthContextType } from './auth-context'
 
 interface AuthProviderProps {
   children: ReactNode
@@ -47,9 +30,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
         // Token invalid atau expired
         if (
           axios.isAxiosError(error) &&
-          error.response?.status === 401
+          [401, 403].includes(error.response?.status ?? 0)
         ) {
-          authService.logout()
+          authService.clearSession()
         }
 
         setUser(null)
@@ -61,9 +44,18 @@ export function AuthProvider({ children }: AuthProviderProps) {
     checkAuth()
   }, [])
 
+  useEffect(() => {
+    const handleUnauthorized = () => setUser(null)
+    window.addEventListener('nuryco:unauthorized', handleUnauthorized)
+
+    return () => {
+      window.removeEventListener('nuryco:unauthorized', handleUnauthorized)
+    }
+  }, [])
+
   // Login
-  const login = async (email: string, password: string) => {
-    const loggedInUser = await authService.login(email, password)
+  const login = async (email: string, password: string, rememberMe = false) => {
+    const loggedInUser = await authService.login(email, password, rememberMe)
     setUser(loggedInUser)
 
     return loggedInUser
@@ -90,9 +82,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
   }
 
   // Logout
-  const logout = () => {
-    authService.logout()
+  const logout = async () => {
+    const logoutRequest = authService.logout()
     setUser(null)
+    await logoutRequest
   }
 
   const value: AuthContextType = {
@@ -110,15 +103,4 @@ export function AuthProvider({ children }: AuthProviderProps) {
       {children}
     </AuthContext.Provider>
   )
-}
-
-// Custom hook untuk mengakses Auth Context
-export function useAuth() {
-  const context = useContext(AuthContext)
-
-  if (!context) {
-    throw new Error('useAuth must be used within an AuthProvider')
-  }
-
-  return context
 }

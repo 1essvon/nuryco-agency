@@ -1,28 +1,21 @@
 
 import { Router } from 'express'
-import { rateLimit } from 'express-rate-limit'
 import {
   login,
   updateProfile,
   changePassword,
+  logout,
 } from '../controllers/auth.controller'
 import { authenticateToken } from '../middleware/auth.middleware'
+import { createLoginRateLimitMiddleware } from '../utils/login-rate-limit'
 import prisma from '../config/prisma'
 
 const router = Router()
 
-const loginLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  limit: 5,
-  standardHeaders: 'draft-8',
-  legacyHeaders: false,
-  message: {
-    success: false,
-    message: 'Terlalu banyak percobaan login. Silakan coba lagi dalam 15 menit.',
-  },
-})
+const [prepareLoginRateLimitKey, loginLimiter] = createLoginRateLimitMiddleware()
 
-router.post('/login', loginLimiter, login)
+router.post('/login', prepareLoginRateLimitKey, loginLimiter, login)
+router.post('/logout', authenticateToken, logout)
 router.put('/profile', authenticateToken, updateProfile)
 router.put('/change-password', authenticateToken, changePassword)
 

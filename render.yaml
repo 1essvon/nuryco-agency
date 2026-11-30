@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: nuryco-agency-api
+    runtime: node
+    rootDir: backend
+    buildCommand: npm ci --include=dev && npx prisma generate && npm run build
+    preDeployCommand: 'DATABASE_URL="$DIRECT_URL" npm run db:migrate:deploy'
+    startCommand: npm start
+    healthCheckPath: /api/health/db
+    autoDeployTrigger: 'off'
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: JWT_EXPIRES_IN
+        value: 1d
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: TRUST_PROXY_HOPS
+        value: "1"

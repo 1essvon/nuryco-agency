@@ -58,7 +58,7 @@ function MonitoringTaskCard({ task }: { task: MonitoringTask }) {
       <div className="p-4 pl-5">
         <div className="flex flex-wrap items-center gap-2">
           <span className="rounded-full bg-[#F3EEFD] px-2.5 py-1 text-[10px] font-semibold text-[#6C2BDA]">
-            {task.project.branch.name}
+            {task.project.branch?.name ?? 'Tanpa Cabang'}
           </span>
 
           <span className="rounded-full bg-[#F1F5F9] px-2.5 py-1 text-[10px] font-medium text-[#64748B]">

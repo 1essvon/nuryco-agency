@@ -1,67 +1,61 @@
-import { useState } from 'react'
-import { Search, RotateCcw } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Search, RotateCcw, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import Header from '@/components/dashboard/Header'
 import MonitoringKanban from '@/components/dashboard/MonitoringKanban'
 import { getMonitoringTasks } from '@/services/monitoring.service'
 
 export default function MonitoringPage() {
-  const { data, isLoading, isError } = useQuery({
-    queryKey: ['monitoring-tasks'],
-    queryFn: getMonitoringTasks,
-  })
-
+  const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
   const [branchFilter, setBranchFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [priorityFilter, setPriorityFilter] = useState('')
 
-  const tasks = data?.data ?? []
+  const limit = 10
 
-  const branches = Array.from(
-    new Map(
-      tasks.map((task) => [
-        task.project.branch.id,
-        task.project.branch.name,
-      ]),
-    ),
-  )
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search.trim())
+    }, 300)
 
-  const filteredTasks = tasks.filter((task) => {
-    const searchTerm = search.toLowerCase().trim()
+    return () => clearTimeout(timer)
+  }, [search])
 
-    const matchesSearch =
-      !searchTerm ||
-      task.title.toLowerCase().includes(searchTerm) ||
-      task.project.name.toLowerCase().includes(searchTerm) ||
-      task.project.client.toLowerCase().includes(searchTerm) ||
-      task.project.branch.name.toLowerCase().includes(searchTerm) ||
-      task.freelancers.some((freelancer) =>
-        freelancer.name.toLowerCase().includes(searchTerm),
-      )
-
-    const matchesBranch =
-      !branchFilter || task.project.branch.id === branchFilter
-
-    const matchesStatus =
-      !statusFilter || task.status === statusFilter
-
-    const matchesPriority =
-      !priorityFilter || task.priority === priorityFilter
-
-    return (
-      matchesSearch &&
-      matchesBranch &&
-      matchesStatus &&
-      matchesPriority
-    )
+  const { data, isLoading, isFetching, isError, refetch } = useQuery({
+    queryKey: [
+      'monitoring-tasks',
+      page,
+      limit,
+      debouncedSearch,
+      branchFilter,
+      statusFilter,
+      priorityFilter,
+    ],
+    queryFn: () =>
+      getMonitoringTasks({
+        page,
+        limit,
+        search: debouncedSearch,
+        branchId: branchFilter,
+        status: statusFilter as never,
+        priority: priorityFilter as never,
+      }),
   })
+
+  const tasks = data?.data ?? []
+  const branches = data?.branches ?? []
+  const pagination = data?.pagination
+  const totalPages = Math.max(1, pagination?.totalPages ?? 1)
 
   function resetFilters() {
     setSearch('')
+    setDebouncedSearch('')
     setBranchFilter('')
     setStatusFilter('')
     setPriorityFilter('')
+    setPage(1)
   }
 
   return (
@@ -91,7 +85,10 @@ export default function MonitoringPage() {
             <input
               type="text"
               value={search}
-              onChange={(event) => setSearch(event.target.value)}
+              onChange={(event) => {
+                setSearch(event.target.value)
+                setPage(1)
+              }}
               placeholder="Cari task, proyek, client, freelancer..."
               className="h-11 w-full rounded-xl border border-[#E5E7EB] bg-white pl-10 pr-4 text-sm text-[#1E293B] outline-none transition focus:border-[#6C2BDA] focus:ring-2 focus:ring-[#6C2BDA]/10"
             />
@@ -100,13 +97,16 @@ export default function MonitoringPage() {
           {/* Branch Filter */}
           <select
             value={branchFilter}
-            onChange={(event) => setBranchFilter(event.target.value)}
+            onChange={(event) => {
+              setBranchFilter(event.target.value)
+              setPage(1)
+            }}
             className="h-11 w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-sm text-[#475569] outline-none focus:border-[#6C2BDA] xl:w-[200px]"
           >
             <option value="">Semua Cabang</option>
-            {branches.map(([id, name]) => (
-              <option key={id} value={id}>
-                {name}
+            {branches.map((branch) => (
+              <option key={branch.id} value={branch.id}>
+                {branch.name}
               </option>
             ))}
           </select>
@@ -114,7 +114,10 @@ export default function MonitoringPage() {
           {/* Status Filter */}
           <select
             value={statusFilter}
-            onChange={(event) => setStatusFilter(event.target.value)}
+            onChange={(event) => {
+              setStatusFilter(event.target.value)
+              setPage(1)
+            }}
             className="h-11 w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-sm text-[#475569] outline-none focus:border-[#6C2BDA] xl:w-[200px]"
           >
             <option value="">Semua Status</option>
@@ -128,7 +131,10 @@ export default function MonitoringPage() {
           {/* Priority Filter */}
           <select
             value={priorityFilter}
-            onChange={(event) => setPriorityFilter(event.target.value)}
+            onChange={(event) => {
+              setPriorityFilter(event.target.value)
+              setPage(1)
+            }}
             className="h-11 w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-sm text-[#475569] outline-none focus:border-[#6C2BDA] xl:w-[180px]"
           >
             <option value="">Semua Prioritas</option>
@@ -154,14 +160,20 @@ export default function MonitoringPage() {
           <p className="text-sm text-[#64748B]">
             Menampilkan{' '}
             <span className="font-semibold text-[#1E293B]">
-              {filteredTasks.length}
+              {tasks.length}
             </span>{' '}
-            dari{' '}
+            task pada halaman ini dari{' '}
             <span className="font-semibold text-[#1E293B]">
-              {data?.total ?? 0}
+              {pagination?.total ?? 0}
             </span>{' '}
             task
           </p>
+
+          {isFetching && !isLoading && (
+            <span className="text-xs text-[#94A3B8]">
+              Memperbarui data...
+            </span>
+          )}
         </div>
 
         {/* Loading */}
@@ -183,12 +195,72 @@ export default function MonitoringPage() {
             <p className="mt-1 text-sm text-red-500">
               Periksa koneksi backend dan coba muat ulang halaman.
             </p>
+            <button
+              type="button"
+              onClick={() => refetch()}
+              className="mt-3 text-sm font-medium text-red-700 underline"
+            >
+              Coba lagi
+            </button>
           </div>
         )}
 
         {/* Kanban */}
-        {data && (
-          <MonitoringKanban tasks={filteredTasks} />
+        {!isLoading && !isError && (
+          <>
+            {tasks.length > 0 ? (
+              <MonitoringKanban tasks={tasks} />
+            ) : (
+              <div className="rounded-2xl border border-[#E9E7EF] bg-white p-12 text-center">
+                <p className="font-medium text-[#475569]">
+                  Tidak ada task yang ditemukan.
+                </p>
+                <p className="mt-1 text-sm text-[#94A3B8]">
+                  Coba ubah kata pencarian atau filter.
+                </p>
+              </div>
+            )}
+
+            {/* Pagination */}
+            {pagination && pagination.totalPages > 1 && (
+              <div className="mt-6 flex flex-col gap-3 rounded-2xl border border-[#E9E7EF] bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-sm text-[#64748B]">
+                  Halaman{' '}
+                  <span className="font-semibold text-[#1E293B]">
+                    {page}
+                  </span>{' '}
+                  dari{' '}
+                  <span className="font-semibold text-[#1E293B]">
+                    {totalPages}
+                  </span>
+                  {' · '}
+                  Total {pagination.total} task
+                </p>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={page <= 1 || isFetching}
+                    onClick={() => setPage((current) => Math.max(1, current - 1))}
+                    className="flex h-9 items-center gap-1 rounded-lg border border-[#E5E7EB] px-3 text-sm font-medium text-[#475569] transition hover:bg-[#F8F9FA] disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <ChevronLeft size={16} />
+                    Sebelumnya
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={page >= totalPages || isFetching}
+                    onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
+                    className="flex h-9 items-center gap-1 rounded-lg border border-[#E5E7EB] px-3 text-sm font-medium text-[#475569] transition hover:bg-[#F8F9FA] disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Berikutnya
+                    <ChevronRight size={16} />
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
         )}
       </div>
     </div>

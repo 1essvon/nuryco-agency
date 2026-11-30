@@ -1,5 +1,5 @@
 import { Router } from 'express'
-import { authenticateToken } from '../middleware/auth.middleware'
+import { authenticateToken, authorizeRoles } from '../middleware/auth.middleware'
 import {
   getTasks,
   getTaskById,
@@ -10,10 +10,10 @@ import {
 
 const router = Router()
 
-router.get('/', authenticateToken, getTasks)
-router.get('/:id', authenticateToken, getTaskById)
-router.post('/', authenticateToken, createTask)
-router.put('/:id', authenticateToken, updateTask)
-router.delete('/:id', authenticateToken, deleteTask)
+router.get('/', authenticateToken, authorizeRoles('FOUNDER', 'MANAGEMENT'), getTasks)
+router.get('/:id', authenticateToken, authorizeRoles('FOUNDER', 'MANAGEMENT'), getTaskById)
+router.post('/', authenticateToken, authorizeRoles('FOUNDER', 'MANAGEMENT'), createTask)
+router.put('/:id', authenticateToken, authorizeRoles('FOUNDER', 'MANAGEMENT'), updateTask)
+router.delete('/:id', authenticateToken, authorizeRoles('FOUNDER', 'MANAGEMENT'), deleteTask)
 
 export default router

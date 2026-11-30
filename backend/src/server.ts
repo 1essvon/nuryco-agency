@@ -1,9 +1,23 @@
 
 import 'dotenv/config'
-import app from './app'
+import { createApp } from './app'
+import { readRuntimeConfig } from './config/environment'
+import prisma from './config/prisma'
+import { createGracefulShutdown } from './utils/graceful-shutdown'
 
-const PORT = Number(process.env.PORT) || 5000
+const config = readRuntimeConfig(process.env)
+const app = createApp(config)
+const server = app.listen(config.port)
 
-app.listen(PORT, () => {
-  console.log(`🚀 Nuryco API running at http://localhost:${PORT}`)
+server.once('listening', () => {
+  console.log(`Nuryco API listening on port ${config.port}`)
 })
+
+server.once('error', (error: NodeJS.ErrnoException) => {
+  console.error(`Nuryco API failed to start (${error.code ?? 'unknown error'})`)
+  process.exit(1)
+})
+
+const shutdown = createGracefulShutdown(server, () => prisma.$disconnect())
+process.on('SIGTERM', () => shutdown('SIGTERM'))
+process.on('SIGINT', () => shutdown('SIGINT'))

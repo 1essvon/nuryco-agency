@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react'
+import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import axios from 'axios'
 import {
   FolderKanban,
   Search,
@@ -9,6 +10,7 @@ import {
   CircleCheck,
   XCircle,
   Plus,
+  Loader2,
 } from 'lucide-react'
 import {
   getProjects,
@@ -16,6 +18,8 @@ import {
   createProject,
   type Project,
   type ProjectStatus,
+  type ProjectPagination,
+  type ProjectStats,
 } from '@/services/project.service'
 import { getClients, type Client } from '@/services/client.service'
 
@@ -67,7 +71,18 @@ export default function ProjectPage() {
   const [error, setError] = useState('')
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('ALL')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
+  const [page, setPage] = useState(1)
+  const [pagination, setPagination] = useState<ProjectPagination>({
+    page: 1, limit: 10, total: 0, totalPages: 0,
+  })
+  const [stats, setStats] = useState<ProjectStats>({
+    total: 0, active: 0, completed: 0, archived: 0,
+  })
   const [selectedProject, setSelectedProject] = useState<Project | null>(null)
+  const [detailTarget, setDetailTarget] = useState<Project | null>(null)
+  const [detailLoading, setDetailLoading] = useState(false)
+  const [detailError, setDetailError] = useState('')
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [clients, setClients] = useState<Client[]>([])
   const [clientLoading, setClientLoading] = useState(false)
@@ -83,25 +98,53 @@ export default function ProjectPage() {
     startDate: '',
     endDate: '',
   })
+  const loadRequestId = useRef(0)
+  const detailRequestId = useRef(0)
 
-  async function loadProjects() {
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search.trim())
+      setPage(1)
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [search])
+
+  const loadProjects = useCallback(async () => {
+    const requestId = ++loadRequestId.current
     try {
-      setLoading(true)
-      setError('')
+      const response = await getProjects({
+        page,
+        limit: 10,
+        search: debouncedSearch,
+        status: statusFilter === 'ALL' ? '' : statusFilter as ProjectStatus,
+      })
 
-      const data = await getProjects()
-      setProjects(data)
+      if (requestId !== loadRequestId.current) return
+
+      setProjects(response.data)
+      setError('')
+      setPagination(response.pagination)
+      setStats(response.stats)
+
+      if (response.pagination.totalPages > 0 &&
+          page > response.pagination.totalPages) {
+        setPage(response.pagination.totalPages)
+      }
     } catch (err) {
+      if (requestId !== loadRequestId.current) return
       console.error('Load projects error:', err)
       setError('Gagal memuat data project. Silakan coba lagi.')
     } finally {
-      setLoading(false)
+      if (requestId === loadRequestId.current) setLoading(false)
     }
-  }
+  }, [page, debouncedSearch, statusFilter])
 
   useEffect(() => {
-    void loadProjects()
-  }, [])
+    void Promise.resolve().then(() => {
+      setLoading(true)
+      return loadProjects()
+    })
+  }, [loadProjects])
 
   async function handleOpenCreateModal() {
     setShowCreateModal(true)
@@ -110,7 +153,7 @@ export default function ProjectPage() {
 
     try {
       const data = await getClients()
-      setClients(data)
+      setClients(data.data)
     } catch (err) {
       console.error('Load clients error:', err)
       setCreateError('Gagal memuat data client.')
@@ -173,10 +216,12 @@ export default function ProjectPage() {
       })
 
       await loadProjects()
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Create project error:', err)
       setCreateError(
-        err?.response?.data?.message || 'Gagal membuat project. Silakan coba lagi.',
+        axios.isAxiosError<{ message?: string }>(err)
+          ? err.response?.data?.message || 'Gagal membuat project. Silakan coba lagi.'
+          : 'Gagal membuat project. Silakan coba lagi.',
       )
     } finally {
       setCreateLoading(false)
@@ -184,43 +229,36 @@ export default function ProjectPage() {
   }
 
   async function handleViewDetail(project: Project) {
+    const requestId = ++detailRequestId.current
+    setDetailTarget(project)
+    setSelectedProject(null)
+    setDetailError('')
+    setDetailLoading(true)
+
     try {
       const detail = await getProjectById(project.id)
+      if (requestId !== detailRequestId.current) return
       setSelectedProject(detail)
     } catch (err) {
+      if (requestId !== detailRequestId.current) return
       console.error('Load project detail error:', err)
-      setSelectedProject(project)
+      setDetailError('Gagal memuat detail project. Silakan coba kembali.')
+    } finally {
+      if (requestId === detailRequestId.current) setDetailLoading(false)
     }
   }
 
-  const filteredProjects = useMemo(() => {
-    return projects.filter((project) => {
-      const keyword = search.toLowerCase()
+  function closeProjectDetail() {
+    detailRequestId.current += 1
+    setDetailTarget(null)
+    setSelectedProject(null)
+    setDetailError('')
+    setDetailLoading(false)
+  }
 
-      const matchesSearch =
-        project.name.toLowerCase().includes(keyword) ||
-        (project.description || '').toLowerCase().includes(keyword) ||
-        (project.client?.name || '').toLowerCase().includes(keyword) ||
-        (project.branch?.name || '').toLowerCase().includes(keyword)
-
-      const matchesStatus =
-        statusFilter === 'ALL' || project.status === statusFilter
-
-      return matchesSearch && matchesStatus
-    })
-  }, [projects, search, statusFilter])
-
-  const activeCount = projects.filter(
-    (project) => project.status === 'ACTIVE',
-  ).length
-
-  const completedCount = projects.filter(
-    (project) => project.status === 'COMPLETED',
-  ).length
-
-  const archivedCount = projects.filter(
-    (project) => project.status === 'ARCHIVED',
-  ).length
+  const activeCount = stats.active
+  const completedCount = stats.completed
+  const archivedCount = stats.archived
 
   return (
     <div className="flex flex-col gap-6">
@@ -247,7 +285,10 @@ export default function ProjectPage() {
 
           <button
             type="button"
-            onClick={() => void loadProjects()}
+            onClick={() => {
+              setLoading(true)
+              void loadProjects()
+            }}
             disabled={loading}
             className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-[#E5E7EB] bg-white px-4 text-sm font-medium text-[#475569] transition hover:bg-[#F8FAFC] disabled:opacity-50"
           >
@@ -261,7 +302,7 @@ export default function ProjectPage() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <SummaryCard
           label="Total Project"
-          value={projects.length}
+          value={stats.total}
           icon={FolderKanban}
           iconClass="bg-[#F3EEFD] text-[#6C2BDA]"
         />
@@ -303,7 +344,7 @@ export default function ProjectPage() {
 
         <select
           value={statusFilter}
-          onChange={(event) => setStatusFilter(event.target.value)}
+          onChange={(event) => { setStatusFilter(event.target.value); setPage(1) }}
           className="h-11 rounded-xl border border-[#E5E7EB] bg-white px-3 text-sm text-[#475569] outline-none focus:border-[#8B5CF6]"
         >
           <option value="ALL">Semua Status</option>
@@ -319,7 +360,10 @@ export default function ProjectPage() {
           {error}
           <button
             type="button"
-            onClick={() => void loadProjects()}
+            onClick={() => {
+              setLoading(true)
+              void loadProjects()
+            }}
             className="ml-2 font-semibold underline"
           >
             Coba lagi
@@ -334,7 +378,7 @@ export default function ProjectPage() {
             Daftar Project
           </h2>
           <span className="text-sm text-[#64748B]">
-            {filteredProjects.length} project
+            {pagination.total} project
           </span>
         </div>
 
@@ -343,7 +387,7 @@ export default function ProjectPage() {
             <div className="h-8 w-8 animate-spin rounded-full border-4 border-[#E7DEFE] border-t-[#6C2BDA]" />
             <p className="text-sm text-[#64748B]">Memuat project...</p>
           </div>
-        ) : filteredProjects.length === 0 ? (
+        ) : projects.length === 0 ? (
           <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
             <FolderKanban size={40} className="text-[#CBD5E1]" />
             <h3 className="mt-3 font-semibold text-[#334155]">
@@ -357,7 +401,7 @@ export default function ProjectPage() {
           </div>
         ) : (
           <div className="divide-y divide-[#F1F5F9]">
-            {filteredProjects.map((project) => {
+            {projects.map((project) => {
               const status =
                 statusConfig[project.status] || statusConfig.ACTIVE
               const StatusIcon = status.icon
@@ -424,6 +468,36 @@ export default function ProjectPage() {
             })}
           </div>
         )}
+
+        {!loading && !error && pagination.total > 0 && (
+          <div className="flex flex-col gap-3 border-t border-[#E5E7EB] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm text-[#64748B]">
+              Menampilkan {(page - 1) * pagination.limit + 1}–
+              {Math.min(page * pagination.limit, pagination.total)} dari {pagination.total} project
+            </p>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPage((current) => Math.max(1, current - 1))}
+                disabled={page <= 1 || loading}
+                className="rounded-lg border border-[#E5E7EB] px-3 py-2 text-sm font-medium text-[#475569] disabled:opacity-40"
+              >
+                Sebelumnya
+              </button>
+              <span className="px-2 text-sm text-[#64748B]">
+                {page} / {pagination.totalPages}
+              </span>
+              <button
+                type="button"
+                onClick={() => setPage((current) => Math.min(pagination.totalPages, current + 1))}
+                disabled={page >= pagination.totalPages || loading}
+                className="rounded-lg border border-[#E5E7EB] px-3 py-2 text-sm font-medium text-[#475569] disabled:opacity-40"
+              >
+                Berikutnya
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Create Project Modal */}
@@ -447,10 +521,54 @@ export default function ProjectPage() {
       )}
 
       {/* Detail Modal */}
-      {selectedProject && (
+      {detailTarget && detailLoading && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="project-detail-loading-title"
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
+          >
+            <h2 id="project-detail-loading-title" className="text-lg font-bold text-gray-900">
+              Detail Project
+            </h2>
+            <p className="mt-4 flex items-center gap-2 text-sm text-gray-600">
+              <Loader2 className="animate-spin" size={18} />
+              Memuat detail project...
+            </p>
+            <button type="button" onClick={closeProjectDetail} className="mt-6 rounded-lg border px-4 py-2 text-sm">
+              Tutup
+            </button>
+          </div>
+        </div>
+      )}
+      {detailTarget && detailError && !detailLoading && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="project-detail-error-title"
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
+          >
+            <h2 id="project-detail-error-title" className="text-lg font-bold text-gray-900">
+              Detail Project
+            </h2>
+            <p role="alert" className="mt-4 text-sm text-red-600">{detailError}</p>
+            <div className="mt-6 flex justify-end gap-3">
+              <button type="button" onClick={closeProjectDetail} className="rounded-lg border px-4 py-2 text-sm">
+                Tutup
+              </button>
+              <button type="button" onClick={() => void handleViewDetail(detailTarget)} className="rounded-lg bg-violet-600 px-4 py-2 text-sm font-semibold text-white">
+                Coba lagi
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {selectedProject && !detailLoading && (
         <ProjectDetailModal
           project={selectedProject}
-          onClose={() => setSelectedProject(null)}
+          onClose={closeProjectDetail}
         />
       )}
     </div>
@@ -514,6 +632,9 @@ function CreateProjectModal({
       onClick={onClose}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="create-project-title"
         className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white shadow-2xl"
         onClick={(event) => event.stopPropagation()}
       >
@@ -522,7 +643,7 @@ function CreateProjectModal({
             <p className="text-xs font-medium uppercase tracking-wider text-[#8B5CF6]">
               Project Baru
             </p>
-            <h2 className="mt-2 font-[Montserrat,sans-serif] text-xl font-bold text-[#1E293B]">
+            <h2 id="create-project-title" className="mt-2 font-[Montserrat,sans-serif] text-xl font-bold text-[#1E293B]">
               Tambah Project
             </h2>
             <p className="mt-1 text-sm text-[#64748B]">
@@ -749,6 +870,9 @@ function ProjectDetailModal({
       onClick={onClose}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="project-detail-title"
         className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white shadow-2xl"
         onClick={(event) => event.stopPropagation()}
       >
@@ -757,7 +881,7 @@ function ProjectDetailModal({
             <p className="text-xs font-medium uppercase tracking-wider text-[#8B5CF6]">
               Detail Project
             </p>
-            <h2 className="mt-2 font-[Montserrat,sans-serif] text-xl font-bold text-[#1E293B]">
+            <h2 id="project-detail-title" className="mt-2 font-[Montserrat,sans-serif] text-xl font-bold text-[#1E293B]">
               {project.name}
             </h2>
           </div>

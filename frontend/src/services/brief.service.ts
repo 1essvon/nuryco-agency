@@ -29,10 +29,29 @@ export interface Brief {
   assets: unknown[]
 }
 
-interface BriefResponse {
+export interface BriefPagination {
+  page: number
+  limit: number
+  total: number
+  totalPages: number
+}
+
+export interface BriefStats {
+  total: number
+  projects: number
+}
+
+export interface BriefsResponse {
   success: boolean
   data: Brief[]
-  total: number
+  pagination: BriefPagination
+  stats: BriefStats
+}
+
+export interface GetBriefsParams {
+  page?: number
+  limit?: number
+  search?: string
 }
 
 interface ProjectResponse {
@@ -47,9 +66,11 @@ interface CreateBriefPayload {
   projectId: string
 }
 
-export async function getBriefs(): Promise<Brief[]> {
-  const response = await api.get<BriefResponse>('/briefs')
-  return response.data.data
+export async function getBriefs(
+  params: GetBriefsParams = {},
+): Promise<BriefsResponse> {
+  const response = await api.get<BriefsResponse>('/briefs', { params })
+  return response.data
 }
 
 export async function getProjects(): Promise<BriefProject[]> {

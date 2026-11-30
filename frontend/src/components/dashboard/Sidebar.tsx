@@ -2,19 +2,17 @@
 import {
   Activity,
   Building2,
-  ChartNoAxesColumn,
   ClipboardCheck,
   Folder,
   FolderKanban,
   LayoutDashboard,
-  Link2,
   LogOut,
   Settings,
   Users,
   ClipboardList,
 } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { useAuth } from '@/contexts/AuthContext'
+import { useAuth } from '@/contexts/useAuth'
 import nurycoLogo from '@/assets/nuryco-logo.png'
 
 const founderNavigation = [
@@ -57,16 +55,6 @@ const founderNavigation = [
     label: 'Review dan Revisi',
     path: '/reviews',
     icon: ClipboardCheck,
-  },
-  {
-    label: 'Laporan Progres',
-    path: '/reports',
-    icon: ChartNoAxesColumn,
-  },
-  {
-    label: 'Aset',
-    path: '/assets',
-    icon: Link2,
   },
   {
     label: 'Pengaturan',
@@ -119,9 +107,20 @@ export default function Sidebar() {
           ? 'Freelancer'
           : 'User'
 
-  function handleLogout() {
-    logout()
-    navigate('/login', { replace: true })
+  async function handleLogout() {
+    let logoutUnconfirmed = false
+
+    try {
+      await logout()
+    } catch {
+      logoutUnconfirmed = true
+      console.error('Server-side logout could not be confirmed; local token was cleared.')
+    } finally {
+      navigate(
+        logoutUnconfirmed ? '/login?logout=unconfirmed' : '/login',
+        { replace: true },
+      )
+    }
   }
 
   return (
