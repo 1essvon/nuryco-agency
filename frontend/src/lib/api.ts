@@ -2,7 +2,7 @@ import axios from 'axios'
 import { clearAuthToken, getAuthToken } from '@/services/token-storage'
 
 const api = axios.create({
-  baseURL: 'https://nurycoagency.vercel.app/api',
+  baseURL: import.meta.env.DEV ? 'http://localhost:5000/api' : 'https://nurycoagency.vercel.app/api',
   headers: {
     'Content-Type': 'application/json',
   },

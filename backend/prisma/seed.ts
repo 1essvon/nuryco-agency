@@ -360,25 +360,46 @@ function assertSafeDemoTarget(): void {
   if (nodeEnv !== 'development') {
     throw new Error('Demo seed hanya diizinkan saat NODE_ENV=development')
   }
-  if (process.env.DEMO_SEED_CONFIRM_LOCAL !== 'true') {
-    throw new Error('Set DEMO_SEED_CONFIRM_LOCAL=true untuk mengonfirmasi database lokal demo')
-  }
 
   const databaseUrl = process.env.DATABASE_URL
   if (!databaseUrl) {
     throw new Error('DATABASE_URL tidak tersedia')
   }
 
-  let hostname: string
+  let parsed: URL
   try {
-    hostname = new URL(databaseUrl).hostname
+    parsed = new URL(databaseUrl)
   } catch {
     throw new Error('DATABASE_URL tidak valid')
   }
 
-  if (!localHosts.has(hostname)) {
-    throw new Error('Demo seed ditolak: DATABASE_URL harus menunjuk ke host loopback lokal')
+  const hostname = parsed.hostname.toLowerCase()
+  const productionHost =
+    'ep-bold-tooth-bi0sjxzl-pooler.c-5.ap-southeast-1.aws.neon.tech'
+
+  if (hostname === productionHost) {
+    throw new Error('Demo seed ditolak: production database tidak diizinkan')
   }
+
+  if (localHosts.has(hostname)) {
+    if (process.env.DEMO_SEED_CONFIRM_LOCAL !== 'true') {
+      throw new Error('Set DEMO_SEED_CONFIRM_LOCAL=true untuk database lokal')
+    }
+    return
+  }
+
+  const allowedHost = process.env.DEMO_SEED_ALLOWED_HOST?.trim().toLowerCase()
+
+  if (
+    !hostname.endsWith('.neon.tech') ||
+    process.env.DEMO_SEED_CONFIRM_QA !== 'true' ||
+    !allowedHost ||
+    hostname !== allowedHost
+  ) {
+    throw new Error('Demo seed ditolak: target bukan database QA yang dikonfirmasi')
+  }
+
+  console.log('QA database target confirmed:', hostname)
 }
 
 function dateOffset(days: number): Date {
