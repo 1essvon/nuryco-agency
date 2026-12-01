@@ -1,12 +1,11 @@
 
 import 'dotenv/config'
-import { createApp } from './app'
+import app from './app'
 import { readRuntimeConfig } from './config/environment'
 import prisma from './config/prisma'
 import { createGracefulShutdown } from './utils/graceful-shutdown'
 
 const config = readRuntimeConfig(process.env)
-const app = createApp(config)
 const server = app.listen(config.port)
 
 server.once('listening', () => {
