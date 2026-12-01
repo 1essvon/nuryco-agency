@@ -1,4 +1,5 @@
 import express from 'express'
+import type {} from './types/express'
 import cors from 'cors'
 import helmet from 'helmet'
 import prisma from './config/prisma'
