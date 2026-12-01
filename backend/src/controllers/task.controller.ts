@@ -2,6 +2,7 @@ import type { Request, Response } from 'express'
 import prisma from '../config/prisma'
 import { Prisma, TaskStatus, TaskPriority } from '@prisma/client'
 import { checkManualTransition } from '../domain/task-status'
+import { changeTaskStatus } from '../domain/task-events'
 
 const taskStatuses = ['TODO', 'IN_PROGRESS', 'REVIEW', 'REVISION', 'COMPLETED']
 const taskPriorities = ['LOW', 'MEDIUM', 'HIGH', 'URGENT']
@@ -570,6 +571,15 @@ export async function updateTask(req: Request, res: Response) {
         }
       }
 
+      if (statusChanged) {
+        await changeTaskStatus(tx, {
+          taskId: id,
+          from: existingTask.status,
+          to: status as TaskStatus,
+          byId: req.authUserId!,
+        })
+      }
+
       return tx.task.update({
         where: { id },
         data: {
@@ -578,7 +588,6 @@ export async function updateTask(req: Request, res: Response) {
             description: typeof description === 'string' ? description.trim() : null,
           }),
           ...(projectId !== undefined && { projectId }),
-          ...(statusChanged && { status }),
           ...(priority !== undefined && { priority }),
           ...(deadline !== undefined && { deadline: parsedDeadline }),
         },

@@ -61,6 +61,66 @@ enum NotificationType {
   HELP_REQUEST
   TAKEOVER_REQUEST
   GENERAL
+  // UC-10 deadline reminders
+  H_7
+  H_3
+  H_1
+  AT_RISK
+  NO_UPDATE
+  TAKEOVER
+  REVISION_ESCALATION
+  DRAFT_SUBMITTED
+  POST_LATE
+  TASK_DONE
+}
+
+enum Specialization {
+  WRITER
+  DESIGNER
+  EDITOR
+}
+
+/// Jenis karya / konten (label kartu di Figma).
+enum ContentType {
+  SCRIPT
+  DESIGN
+  VIDEO
+  PHOTO
+}
+
+enum HelpCategory {
+  TIME
+  MATERIAL
+  BRIEF_UNCLEAR
+  OTHER
+}
+
+enum AssetCategory {
+  BRAND
+  REFERENCE
+  TEMPLATE
+  PHOTO
+  FOOTAGE
+}
+
+enum ScheduledNotificationStatus {
+  PENDING
+  SENT
+  CANCELLED
+}
+
+/// Jenis eskalasi pada halaman Eskalasi (FH-12).
+enum EscalationType {
+  HELP_REQUEST
+  AT_RISK
+  NO_UPDATE
+  REVISION_EXCESS
+}
+
+enum EscalationStatus {
+  OPEN
+  HANDLED
+  DISMISSED
 }
 
 enum HelpRequestStatus {
@@ -83,18 +143,23 @@ enum TakeoverStatus {
 // ==============================
 
 model User {
-  id       String   @id @default(uuid()) @db.Uuid
-  name     String
-  email    String   @unique
-  password String
-  role     UserRole @default(FREELANCER)
-  isActive Boolean  @default(true)
-  tokenVersion Int @default(0)
+  id           String   @id @default(uuid()) @db.Uuid
+  name         String
+  email        String   @unique
+  password     String
+  role         UserRole @default(FREELANCER)
+  isActive     Boolean  @default(true)
+  tokenVersion Int      @default(0)
 
   // UC-01: consecutive failed logins, stored in the database so the lock
   // applies across every serverless instance.
   failedLoginAttempts Int       @default(0)
   lockedUntil         DateTime?
+
+  phone          String?
+  specialization Specialization?
+  /// Founder sees the onboarding guide (FH-02a) until this is set.
+  onboardedAt    DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -124,6 +189,17 @@ model User {
   createdHonorRecords HonorRecord[] @relation("HonorCreator")
 
   activityLogs ActivityLog[] @relation("ActivityActor")
+
+  takeoverSources        Takeover[]              @relation("TakeoverFrom")
+  statusChanges          TaskStatusHistory[]     @relation("StatusChangedBy")
+  comments               TaskComment[]           @relation("CommentAuthor")
+  scheduledNotifications ScheduledNotification[]
+  assetDownloads         AssetDownloadLog[]      @relation("AssetDownloader")
+  resolvedEscalations    Escalation[]            @relation("EscalationResolver")
+  payrollRecaps          PayrollRecap[]          @relation("PayrollCreator")
+  payrollItems           PayrollRecapItem[]      @relation("PayrollFreelancer")
+  approvedSubmissions    Submission[]            @relation("SubmissionReviewer")
+  updatedSettings        SystemSetting[]         @relation("SettingUpdater")
 
   @@index([role])
   @@index([isActive])
@@ -160,6 +236,7 @@ model Branch {
 
   client   Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
   projects Project[]
+  assets   Asset[]
 
   @@unique([clientId, name])
   @@index([clientId])
@@ -190,6 +267,8 @@ model Project {
   branch    Branch? @relation(fields: [branchId], references: [id], onDelete: SetNull)
   createdBy User    @relation("ProjectCreator", fields: [createdById], references: [id])
 
+  archivedAt DateTime?
+
   briefs Brief[]
   tasks  Task[]
   assets Asset[]
@@ -197,6 +276,7 @@ model Project {
   performanceRecords PerformanceRecord[]
   honorRecords       HonorRecord[]
 
+  @@unique([clientId, name])
   @@index([clientId])
   @@index([branchId])
   @@index([status])
@@ -222,6 +302,7 @@ model Brief {
   createdBy User    @relation("BriefCreator", fields: [createdById], references: [id])
 
   assets Asset[]
+  tasks  Task[]
 
   @@index([projectId])
   @@map("briefs")
@@ -238,14 +319,28 @@ model Task {
   status      TaskStatus   @default(TODO)
   priority    TaskPriority @default(MEDIUM)
   deadline    DateTime?
+  contentType ContentType?
 
-  projectId   String @db.Uuid
-  createdById String @db.Uuid
+  /// Jadwal posting (Figma) dan waktu sebenarnya konten diposting.
+  scheduledPostAt DateTime?
+  postedAt        DateTime?
+
+  revisionCount   Int       @default(0)
+  statusUpdatedAt DateTime  @default(now())
+  /// Set by UC-10 when H-1 passes without an update (kartu merah).
+  atRiskAt        DateTime?
+  /// Set when the task is handed over (UC-12); freelancers can no longer edit it.
+  takenOverAt     DateTime?
+
+  projectId   String  @db.Uuid
+  briefId     String? @db.Uuid
+  createdById String  @db.Uuid
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  brief     Brief?  @relation(fields: [briefId], references: [id], onDelete: SetNull)
   createdBy User    @relation("TaskCreator", fields: [createdById], references: [id])
 
   assignments TaskAssignment[]
@@ -255,7 +350,14 @@ model Task {
   helpRequests HelpRequest[]
   takeovers    Takeover[]
 
+  statusHistory          TaskStatusHistory[]
+  comments               TaskComment[]
+  notifications          Notification[]
+  scheduledNotifications ScheduledNotification[]
+  escalations            Escalation[]
+
   @@index([projectId])
+  @@index([briefId])
   @@index([status])
   @@index([priority])
   @@index([deadline])
@@ -296,14 +398,17 @@ model Submission {
   fileUrl String
   notes   String?
 
-  taskId        String @db.Uuid
-  submittedById String @db.Uuid
+  taskId        String  @db.Uuid
+  submittedById String  @db.Uuid
+  reviewedById  String? @db.Uuid
 
-  submittedAt DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  submittedAt DateTime  @default(now())
+  reviewedAt  DateTime?
+  updatedAt   DateTime  @updatedAt
 
-  task        Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
-  submittedBy User @relation("SubmissionAuthor", fields: [submittedById], references: [id])
+  task        Task  @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  submittedBy User  @relation("SubmissionAuthor", fields: [submittedById], references: [id])
+  reviewedBy  User? @relation("SubmissionReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
 
   revisions Revision[]
 
@@ -345,13 +450,16 @@ model Notification {
   type    NotificationType @default(GENERAL)
   isRead  Boolean          @default(false)
 
-  userId String @db.Uuid
+  userId String  @db.Uuid
+  taskId String? @db.Uuid
 
   createdAt DateTime @default(now())
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  task Task? @relation(fields: [taskId], references: [id], onDelete: Cascade)
 
   @@index([userId, isRead])
+  @@index([taskId])
   @@index([createdAt])
   @@map("notifications")
 }
@@ -361,25 +469,33 @@ model Notification {
 // ==============================
 
 model Asset {
-  id       String  @id @default(uuid()) @db.Uuid
+  id       String        @id @default(uuid()) @db.Uuid
   name     String
   fileUrl  String
   fileType String?
   fileSize Int?
+  category AssetCategory @default(REFERENCE)
+  takenAt  DateTime?
 
-  projectId    String  @db.Uuid
+  /// null = aset umum (brand/template) yang terlihat oleh semua peran.
+  projectId    String? @db.Uuid
+  branchId     String? @db.Uuid
   uploadedById String  @db.Uuid
   briefId      String? @db.Uuid
   taskId       String? @db.Uuid
 
   createdAt DateTime @default(now())
 
-  project    Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  uploadedBy User    @relation("AssetUploader", fields: [uploadedById], references: [id])
-  brief      Brief?  @relation(fields: [briefId], references: [id], onDelete: SetNull)
-  task       Task?   @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  project    Project?           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  branch     Branch?            @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  downloads  AssetDownloadLog[]
+  uploadedBy User               @relation("AssetUploader", fields: [uploadedById], references: [id])
+  brief      Brief?             @relation(fields: [briefId], references: [id], onDelete: SetNull)
+  task       Task?              @relation(fields: [taskId], references: [id], onDelete: SetNull)
 
   @@index([projectId])
+  @@index([branchId])
+  @@index([category])
   @@index([briefId])
   @@index([taskId])
   @@map("assets")
@@ -391,6 +507,7 @@ model Asset {
 
 model HelpRequest {
   id       String            @id @default(uuid()) @db.Uuid
+  category HelpCategory      @default(OTHER)
   message  String
   status   HelpRequestStatus @default(OPEN)
   response String?
@@ -407,6 +524,8 @@ model HelpRequest {
   requestedBy User  @relation("HelpRequester", fields: [requestedById], references: [id])
   resolvedBy  User? @relation("HelpResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
 
+  escalations Escalation[]
+
   @@index([taskId])
   @@index([requestedById])
   @@index([status])
@@ -422,10 +541,14 @@ model Takeover {
   reason String
   status TakeoverStatus @default(PENDING)
 
-  taskId        String  @db.Uuid
-  requestedById String  @db.Uuid
-  targetUserId  String  @db.Uuid
-  approvedById  String? @db.Uuid
+  taskId        String   @db.Uuid
+  requestedById String   @db.Uuid
+  /// Freelancer(s) the task was taken from are listed in fromUserIds;
+  /// fromUserId keeps the primary one for the relation.
+  fromUserId    String?  @db.Uuid
+  fromUserIds   String[] @db.Uuid
+  targetUserId  String   @db.Uuid
+  approvedById  String?  @db.Uuid
 
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
@@ -433,6 +556,7 @@ model Takeover {
 
   task        Task  @relation(fields: [taskId], references: [id], onDelete: Cascade)
   requestedBy User  @relation("TakeoverRequester", fields: [requestedById], references: [id])
+  fromUser    User? @relation("TakeoverFrom", fields: [fromUserId], references: [id], onDelete: SetNull)
   targetUser  User  @relation("TakeoverTarget", fields: [targetUserId], references: [id])
   approvedBy  User? @relation("TakeoverApprover", fields: [approvedById], references: [id], onDelete: SetNull)
 
@@ -511,4 +635,197 @@ model ActivityLog {
   @@index([entityType, entityId])
   @@index([createdAt])
   @@map("activity_logs")
+}
+
+// ==============================
+// TASK STATUS HISTORY (RiwayatStatus)
+// ==============================
+
+model TaskStatusHistory {
+  id         String      @id @default(uuid()) @db.Uuid
+  fromStatus TaskStatus?
+  toStatus   TaskStatus
+  note       String?
+
+  taskId      String  @db.Uuid
+  changedById String? @db.Uuid
+
+  changedAt DateTime @default(now())
+
+  task      Task  @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  changedBy User? @relation("StatusChangedBy", fields: [changedById], references: [id], onDelete: SetNull)
+
+  @@index([taskId, changedAt])
+  @@map("task_status_history")
+}
+
+// ==============================
+// TASK COMMENT
+// ==============================
+
+model TaskComment {
+  id      String @id @default(uuid()) @db.Uuid
+  content String
+
+  taskId   String @db.Uuid
+  authorId String @db.Uuid
+
+  createdAt DateTime @default(now())
+
+  task   Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  author User @relation("CommentAuthor", fields: [authorId], references: [id])
+
+  @@index([taskId, createdAt])
+  @@map("task_comments")
+}
+
+// ==============================
+// SCHEDULED NOTIFICATION (UC-10)
+// ==============================
+
+model ScheduledNotification {
+  id     String                      @id @default(uuid()) @db.Uuid
+  type   NotificationType
+  sendAt DateTime
+  status ScheduledNotificationStatus @default(PENDING)
+  sentAt DateTime?
+
+  taskId String @db.Uuid
+  userId String @db.Uuid
+
+  createdAt DateTime @default(now())
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([status, sendAt])
+  @@index([taskId])
+  @@map("scheduled_notifications")
+}
+
+// ==============================
+// ESCALATION (FH-12)
+// ==============================
+
+model Escalation {
+  id     String           @id @default(uuid()) @db.Uuid
+  type   EscalationType
+  status EscalationStatus @default(OPEN)
+  note   String?
+
+  taskId        String  @db.Uuid
+  helpRequestId String? @db.Uuid
+  resolvedById  String? @db.Uuid
+
+  createdAt  DateTime  @default(now())
+  resolvedAt DateTime?
+
+  task        Task         @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  helpRequest HelpRequest? @relation(fields: [helpRequestId], references: [id], onDelete: SetNull)
+  resolvedBy  User?        @relation("EscalationResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+
+  @@index([status, type])
+  @@index([taskId])
+  @@map("escalations")
+}
+
+// ==============================
+// SYSTEM SETTINGS (FH-16) — single row, id = 1
+// ==============================
+
+model SystemSetting {
+  id Int @id @default(1)
+
+  reminderH7Enabled   Boolean @default(true)
+  reminderH3Enabled   Boolean @default(true)
+  escalationH1Enabled Boolean @default(true)
+  noUpdateDetection   Boolean @default(true)
+  latePostingWarning  Boolean @default(true)
+  /// TODO: sending the daily digest email is not implemented yet.
+  dailyEmailDigest    Boolean @default(false)
+
+  nearDeadlineDays     Int @default(3)
+  criticalDeadlineDays Int @default(1)
+  noUpdateDays         Int @default(3)
+
+  updatedById String?  @db.Uuid
+  updatedAt   DateTime @updatedAt
+
+  updatedBy User? @relation("SettingUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@map("system_settings")
+}
+
+// ==============================
+// ASSET DOWNLOAD LOG (UC-17)
+// ==============================
+
+model AssetDownloadLog {
+  id String @id @default(uuid()) @db.Uuid
+
+  assetId String @db.Uuid
+  userId  String @db.Uuid
+
+  downloadedAt DateTime @default(now())
+
+  asset Asset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  user  User  @relation("AssetDownloader", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([assetId])
+  @@index([userId])
+  @@map("asset_download_logs")
+}
+
+// ==============================
+// HONOR RATE & PAYROLL RECAP (UC-19)
+// ==============================
+
+model HonorRate {
+  id          String      @id @default(uuid()) @db.Uuid
+  contentType ContentType @unique
+  amount      Decimal     @db.Decimal(12, 2)
+
+  updatedAt DateTime @updatedAt
+
+  @@map("honor_rates")
+}
+
+model PayrollRecap {
+  id          String   @id @default(uuid()) @db.Uuid
+  periodStart DateTime
+  periodEnd   DateTime
+  notes       String?
+  total       Decimal  @db.Decimal(14, 2)
+
+  createdById String @db.Uuid
+
+  createdAt DateTime @default(now())
+
+  createdBy User               @relation("PayrollCreator", fields: [createdById], references: [id])
+  items     PayrollRecapItem[]
+
+  @@index([periodStart, periodEnd])
+  @@map("payroll_recaps")
+}
+
+model PayrollRecapItem {
+  id             String  @id @default(uuid()) @db.Uuid
+  completedCount Int
+  /// Counts per content type, e.g. {"VIDEO": 3, "DESIGN": 2}
+  breakdown      Json
+  baseAmount     Decimal @db.Decimal(14, 2)
+  adjustment     Decimal @default(0) @db.Decimal(14, 2)
+  adjustmentNote String?
+  total          Decimal @db.Decimal(14, 2)
+  onTimeCount    Int     @default(0)
+  avgRevisions   Float   @default(0)
+
+  recapId      String @db.Uuid
+  freelancerId String @db.Uuid
+
+  recap      PayrollRecap @relation(fields: [recapId], references: [id], onDelete: Cascade)
+  freelancer User         @relation("PayrollFreelancer", fields: [freelancerId], references: [id])
+
+  @@index([recapId])
+  @@map("payroll_recap_items")
 }

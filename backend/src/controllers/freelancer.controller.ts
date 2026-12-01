@@ -277,6 +277,26 @@ export async function toggleFreelancerStatus(req: Request, res: Response) {
       })
     }
 
+    // UC-02: deactivating an account that still holds active tasks needs an
+    // explicit confirmation (the UI offers a takeover first).
+    if (freelancer.isActive && req.body?.confirm !== true) {
+      const activeTasks = await prisma.task.findMany({
+        where: {
+          status: { not: 'COMPLETED' },
+          assignments: { some: { userId: id, status: 'ACTIVE' } },
+        },
+        select: { id: true, title: true, status: true, deadline: true },
+      })
+      if (activeTasks.length > 0) {
+        return res.status(409).json({
+          success: false,
+          code: 'HAS_ACTIVE_TASKS',
+          message: `Freelancer masih memegang ${activeTasks.length} tugas aktif. Alihkan tugas terlebih dahulu atau konfirmasi untuk tetap menonaktifkan.`,
+          activeTasks,
+        })
+      }
+    }
+
     const result = await prisma.user.updateMany({
       where: {
         id,

@@ -18,6 +18,8 @@ import freelancerRoutes from './routes/freelancer.routes'
 import taskRoutes from './routes/task.routes'
 import reviewRoutes from './routes/review.routes'
 import freelancerPortalRoutes from './routes/freelancer-portal.routes'
+import userRoutes from './routes/user.routes'
+import settingsRoutes from './routes/settings.routes'
 
 type AppSecurityConfig = Pick<RuntimeConfig, 'corsOrigins' | 'trustedProxyHops'>
 
@@ -70,6 +72,8 @@ export function createApp(config: AppSecurityConfig): express.Express {
   app.use('/api/tasks', taskRoutes)
   app.use('/api/reviews', reviewRoutes)
   app.use('/api/freelancer-portal', freelancerPortalRoutes)
+  app.use('/api/users', userRoutes)
+  app.use('/api/settings', settingsRoutes)
 
   app.get('/api/health', (_req, res) => {
     res.status(200).json({

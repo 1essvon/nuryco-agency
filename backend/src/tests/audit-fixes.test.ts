@@ -49,11 +49,13 @@ test('PUT /api/tasks/:id refuses COMPLETED and REVIEW but allows TODO -> IN_PROG
   mockAuthUsers(m, prisma)
   m.set(prisma.task, 'findUnique', async () => ({ id: ids.task, status: 'TODO' }))
   let written: any
+  let history: any
   m.set(prisma, '$transaction', async (cb: any) =>
     cb({
-      task: { update: async (args: any) => ((written = args.data), { id: ids.task, ...args.data }) },
+      task: { update: async (args: any) => { if (args.data.status) written = args.data; return { id: ids.task, ...args.data } } },
       taskAssignment: { findMany: async () => [], updateMany: async () => ({}), createMany: async () => ({}) },
-      taskStatusHistory: { create: async () => ({}) },
+      taskStatusHistory: { create: async (args: any) => { history = args.data } },
+      scheduledNotification: { updateMany: async () => ({}), createMany: async () => ({}) },
     }),
   )
 
@@ -64,6 +66,10 @@ test('PUT /api/tasks/:id refuses COMPLETED and REVIEW but allows TODO -> IN_PROG
   const ok = await call(server.url, 'PUT', `/api/tasks/${ids.task}`, 'MANAGEMENT', { status: 'IN_PROGRESS' })
   assert.equal(ok.status, 200)
   assert.equal(written.status, 'IN_PROGRESS')
+  assert.ok(written.statusUpdatedAt instanceof Date)
+  assert.equal(history.fromStatus, 'TODO')
+  assert.equal(history.toStatus, 'IN_PROGRESS')
+  assert.equal(history.changedById, ids.manager)
 })
 
 test('authorizeRoles uses the user loaded by authenticateToken without another query', async () => {
