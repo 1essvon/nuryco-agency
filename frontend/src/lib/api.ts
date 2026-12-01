@@ -2,7 +2,7 @@ import axios from 'axios'
 import { clearAuthToken, getAuthToken } from '@/services/token-storage'
 
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL,
+  baseURL: import.meta.env.API_URL,
   headers: {
     'Content-Type': 'application/json',
   },

@@ -4,6 +4,7 @@ import path from 'node:path'
 import { defineConfig } from 'vite'
 
 export default defineConfig({
+  envPrefix: ['VITE_', 'API_URL'],
   devtools: {
     apply: 'serve',
   },
