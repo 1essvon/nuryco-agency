@@ -2,26 +2,8 @@ import type { Request, Response } from 'express'
 import prisma from '../config/prisma'
 import { SubmissionStatus } from '@prisma/client'
 
-async function checkManager(req: Request, res: Response) {
-  const user = await prisma.user.findUnique({
-    where: { id: req.authUserId },
-    select: { role: true },
-  })
-
-  if (!user || !['FOUNDER', 'MANAGEMENT'].includes(user.role)) {
-    res.status(403).json({
-      success: false,
-      message: 'Anda tidak memiliki akses',
-    })
-    return false
-  }
-
-  return true
-}
-
 export async function getReviews(req: Request, res: Response) {
   try {
-    if (!(await checkManager(req, res))) return
 
     const requestedPage = Number.parseInt(String(req.query.page || '1'), 10) || 1
     const page = Math.min(100000, Math.max(1, requestedPage))
@@ -152,7 +134,6 @@ export async function getReviews(req: Request, res: Response) {
 
 export async function getReviewById(req: Request, res: Response) {
   try {
-    if (!(await checkManager(req, res))) return
 
     const submissionId = String(req.params.id)
 
@@ -227,7 +208,6 @@ export async function getReviewById(req: Request, res: Response) {
 
 export async function approveSubmission(req: Request, res: Response) {
   try {
-    if (!(await checkManager(req, res))) return
 
     const submissionId = String(req.params.id)
 
@@ -275,6 +255,18 @@ export async function approveSubmission(req: Request, res: Response) {
         where: { id: submission.id },
       })
 
+      // Multi-assignee tasks: once one draft is approved the task is done, so
+      // any other drafts still waiting for review are closed as SUPERSEDED
+      // (not REJECTED: they did not receive revision notes).
+      await tx.submission.updateMany({
+        where: {
+          taskId: submission.taskId,
+          status: 'PENDING',
+          id: { not: submission.id },
+        },
+        data: { status: 'SUPERSEDED' },
+      })
+
       await tx.task.update({
         where: { id: submission.taskId },
         data: { status: 'COMPLETED' },
@@ -307,7 +299,6 @@ export async function approveSubmission(req: Request, res: Response) {
 
 export async function rejectSubmission(req: Request, res: Response) {
   try {
-    if (!(await checkManager(req, res))) return
 
     const submissionId = String(req.params.id)
 

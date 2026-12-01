@@ -1,6 +1,7 @@
 
 import type { Request, Response, NextFunction } from 'express'
 import jwt from 'jsonwebtoken'
+import type { UserRole } from '@prisma/client'
 import prisma from '../config/prisma'
 import { authenticatedUserRateLimit } from '../utils/authenticated-rate-limit'
 import { getJwtSecret } from '../utils/jwt-secret'
@@ -44,7 +45,7 @@ export async function authenticateToken(
 
     const user = await prisma.user.findUnique({
       where: { id: decoded.sub },
-      select: { isActive: true, tokenVersion: true },
+      select: { id: true, role: true, isActive: true, tokenVersion: true },
     })
 
     if (!user || !user.isActive) {
@@ -62,6 +63,12 @@ export async function authenticateToken(
     }
 
     req.authUserId = decoded.sub
+    req.authUser = {
+      id: decoded.sub,
+      role: user.role,
+      isActive: user.isActive,
+      tokenVersion: user.tokenVersion,
+    }
     return authenticatedUserRateLimit(req, res, next)
   } catch (error) {
     if (error instanceof jwt.JsonWebTokenError || error instanceof jwt.TokenExpiredError) {
@@ -80,43 +87,35 @@ export async function authenticateToken(
   }
 }
 
-export function authorizeRoles(...allowedRoles: string[]) {
-  return async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      if (!req.authUserId) {
-        return res.status(401).json({
-          success: false,
-          message: 'Authentication required',
-        })
-      }
+/**
+ * Role guard. Relies on the user loaded once by `authenticateToken`
+ * (`req.authUser`), so no extra database query is made per request.
+ */
+export function authorizeRoles(...allowedRoles: UserRole[]) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const user = req.authUser
 
-      const user = await prisma.user.findUnique({
-        where: { id: req.authUserId },
-        select: { role: true, isActive: true },
-      })
-
-      if (!user || !user.isActive) {
-        return res.status(401).json({
-          success: false,
-          message: 'Account is inactive or unavailable',
-        })
-      }
-
-      if (!allowedRoles.includes(user.role)) {
-        return res.status(403).json({
-          success: false,
-          message: 'Anda tidak memiliki akses',
-        })
-      }
-
-      next()
-    } catch (error) {
-      console.error('Authorization error:', error)
-
-      return res.status(500).json({
+    if (!req.authUserId || !user) {
+      return res.status(401).json({
         success: false,
-        message: 'Internal server error',
+        message: 'Authentication required',
       })
     }
+
+    if (!user.isActive) {
+      return res.status(401).json({
+        success: false,
+        message: 'Account is inactive or unavailable',
+      })
+    }
+
+    if (!allowedRoles.includes(user.role)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Anda tidak memiliki akses',
+      })
+    }
+
+    next()
   }
 }

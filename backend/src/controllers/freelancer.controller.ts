@@ -4,26 +4,8 @@ import prisma from '../config/prisma'
 import { Prisma } from '@prisma/client'
 import { emailSchema } from '../utils/auth.validation'
 
-async function checkManager(req: Request, res: Response) {
-  const user = await prisma.user.findUnique({
-    where: { id: req.authUserId },
-    select: { role: true },
-  })
-
-  if (!user || !['FOUNDER', 'MANAGEMENT'].includes(user.role)) {
-    res.status(403).json({
-      success: false,
-      message: 'Anda tidak memiliki akses',
-    })
-    return false
-  }
-
-  return true
-}
-
 export async function getFreelancers(req: Request, res: Response) {
   try {
-    if (!(await checkManager(req, res))) return
 
     const requestedPage = Number.parseInt(String(req.query.page || '1'), 10) || 1
     const page = Math.min(100000, Math.max(1, requestedPage))
@@ -105,7 +87,6 @@ export async function getFreelancers(req: Request, res: Response) {
 
 export async function createFreelancer(req: Request, res: Response) {
   try {
-    if (!(await checkManager(req, res))) return
 
     const { name, email, password } = req.body
 
@@ -183,7 +164,6 @@ export async function createFreelancer(req: Request, res: Response) {
 
 export async function updateFreelancer(req: Request, res: Response) {
   try {
-    if (!(await checkManager(req, res))) return
 
     const id = String(req.params.id)
     const { name, email } = req.body
@@ -276,7 +256,6 @@ export async function updateFreelancer(req: Request, res: Response) {
 
 export async function toggleFreelancerStatus(req: Request, res: Response) {
   try {
-    if (!(await checkManager(req, res))) return
 
     const id = String(req.params.id)
 

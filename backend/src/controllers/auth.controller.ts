@@ -9,6 +9,12 @@ import {
   changePasswordSchema,
 } from '../utils/profile.validation'
 import { getJwtSecret } from '../utils/jwt-secret'
+import {
+  clearFailedLogins,
+  isLocked,
+  LOGIN_LOCKED_MESSAGE,
+  registerFailedLogin,
+} from '../utils/login-lockout'
 
 export async function login(req: Request, res: Response) {
   const validation = loginSchema.safeParse(req.body)
@@ -37,10 +43,10 @@ export async function login(req: Request, res: Response) {
       })
     }
 
-    if (!user.isActive) {
-      return res.status(401).json({
+    if (isLocked(user)) {
+      return res.status(429).json({
         success: false,
-        message: 'Email atau password salah',
+        message: LOGIN_LOCKED_MESSAGE,
       })
     }
 
@@ -50,9 +56,20 @@ export async function login(req: Request, res: Response) {
     )
 
     if (!passwordMatch) {
+      await registerFailedLogin(user.id)
       return res.status(401).json({
         success: false,
         message: 'Email atau password salah',
+      })
+    }
+
+    await clearFailedLogins(user.id, user)
+
+    // Only reveal the inactive state once the password has been proven.
+    if (!user.isActive) {
+      return res.status(403).json({
+        success: false,
+        message: 'Akun Anda nonaktif. Hubungi Founder untuk mengaktifkan kembali.',
       })
     }
 

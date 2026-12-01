@@ -1,26 +1,10 @@
 import type { Request, Response } from 'express'
 import prisma from '../config/prisma'
 import { Prisma, TaskStatus, TaskPriority } from '@prisma/client'
+import { checkManualTransition } from '../domain/task-status'
 
 const taskStatuses = ['TODO', 'IN_PROGRESS', 'REVIEW', 'REVISION', 'COMPLETED']
 const taskPriorities = ['LOW', 'MEDIUM', 'HIGH', 'URGENT']
-
-async function checkManager(req: Request, res: Response) {
-  const user = await prisma.user.findUnique({
-    where: { id: req.authUserId },
-    select: { role: true },
-  })
-
-  if (!user || !['FOUNDER', 'MANAGEMENT'].includes(user.role)) {
-    res.status(403).json({
-      success: false,
-      message: 'Anda tidak memiliki akses',
-    })
-    return false
-  }
-
-  return true
-}
 
 async function validateFreelancers(freelancerIds: string[]) {
   const freelancers = await prisma.user.findMany({
@@ -37,7 +21,6 @@ async function validateFreelancers(freelancerIds: string[]) {
 
 export async function getTasks(req: Request, res: Response) {
   try {
-    if (!(await checkManager(req, res))) return
 
     const requestedPage = Number.parseInt(String(req.query.page ?? '1'), 10) || 1
     const page = Math.min(100000, Math.max(1, requestedPage))
@@ -181,7 +164,6 @@ export async function getTasks(req: Request, res: Response) {
 
 export async function getTaskById(req: Request, res: Response) {
   try {
-    if (!(await checkManager(req, res))) return
 
     const id = String(req.params.id)
 
@@ -255,7 +237,6 @@ export async function getTaskById(req: Request, res: Response) {
 
 export async function createTask(req: Request, res: Response) {
   try {
-    if (!(await checkManager(req, res))) return
 
     const {
       title,
@@ -392,7 +373,6 @@ export async function createTask(req: Request, res: Response) {
 
 export async function updateTask(req: Request, res: Response) {
   try {
-    if (!(await checkManager(req, res))) return
 
     const id = String(req.params.id)
     const uuidRegex =
@@ -417,7 +397,7 @@ export async function updateTask(req: Request, res: Response) {
 
     const existingTask = await prisma.task.findUnique({
       where: { id },
-      select: { id: true },
+      select: { id: true, status: true },
     })
 
     if (!existingTask) {
@@ -453,6 +433,18 @@ export async function updateTask(req: Request, res: Response) {
         success: false,
         message: 'Status task tidak valid',
       })
+    }
+
+    const statusChanged = status !== undefined && status !== existingTask.status
+
+    if (statusChanged) {
+      const transition = checkManualTransition(existingTask.status, status as TaskStatus)
+      if (!transition.ok) {
+        return res.status(409).json({
+          success: false,
+          message: transition.message,
+        })
+      }
     }
 
     if (priority !== undefined && !taskPriorities.includes(priority)) {
@@ -586,7 +578,7 @@ export async function updateTask(req: Request, res: Response) {
             description: typeof description === 'string' ? description.trim() : null,
           }),
           ...(projectId !== undefined && { projectId }),
-          ...(status !== undefined && { status }),
+          ...(statusChanged && { status }),
           ...(priority !== undefined && { priority }),
           ...(deadline !== undefined && { deadline: parsedDeadline }),
         },
@@ -630,7 +622,6 @@ export async function updateTask(req: Request, res: Response) {
 
 export async function deleteTask(req: Request, res: Response) {
   try {
-    if (!(await checkManager(req, res))) return
 
     const id = String(req.params.id)
     const uuidRegex =

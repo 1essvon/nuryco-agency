@@ -1,26 +1,8 @@
 import type { Request, Response } from 'express'
 import prisma from '../config/prisma'
 
-async function checkFreelancer(req: Request, res: Response) {
-  const user = await prisma.user.findUnique({
-    where: { id: req.authUserId },
-    select: { role: true, isActive: true },
-  })
-
-  if (!user || user.role !== 'FREELANCER' || !user.isActive) {
-    res.status(403).json({
-      success: false,
-      message: 'Akses khusus freelancer aktif',
-    })
-    return false
-  }
-
-  return true
-}
-
 export async function getFreelancerTasks(req: Request, res: Response) {
   try {
-    if (!(await checkFreelancer(req, res))) return
 
     const userId = req.authUserId!
 
@@ -102,7 +84,6 @@ export async function getFreelancerTasks(req: Request, res: Response) {
 
 export async function getFreelancerTaskById(req: Request, res: Response) {
   try {
-    if (!(await checkFreelancer(req, res))) return
 
     const userId = req.authUserId!
     const id = String(req.params.id)
@@ -199,7 +180,6 @@ export async function createFreelancerSubmission(
   res: Response,
 ) {
   try {
-    if (!(await checkFreelancer(req, res))) return
 
     const userId = req.authUserId!
     const taskId = String(req.params.id)
@@ -368,7 +348,6 @@ export async function getFreelancerSubmissions(
   res: Response,
 ) {
   try {
-    if (!(await checkFreelancer(req, res))) return
 
     const requestedPage = Number.parseInt(String(req.query.page ?? '1'), 10) || 1
     const page = Math.min(100000, Math.max(1, requestedPage))

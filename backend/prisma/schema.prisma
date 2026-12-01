@@ -48,6 +48,8 @@ enum SubmissionStatus {
   PENDING
   APPROVED
   REJECTED
+  // Closed without review because another assignee's draft was approved.
+  SUPERSEDED
 }
 
 enum NotificationType {
@@ -88,6 +90,11 @@ model User {
   role     UserRole @default(FREELANCER)
   isActive Boolean  @default(true)
   tokenVersion Int @default(0)
+
+  // UC-01: consecutive failed logins, stored in the database so the lock
+  // applies across every serverless instance.
+  failedLoginAttempts Int       @default(0)
+  lockedUntil         DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

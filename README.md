@@ -22,6 +22,18 @@ Management system for Nuryco Agency.
 
 ## Project Structure
 
-- frontend: React application
-- backend: REST API
-- docs: project documentation
+- `frontend/`: React application
+- `backend/`: REST API (Express + Prisma)
+- `docs/`: project documentation (UML/Figma alignment notes)
+- `CLOUD_DEPLOYMENT_GUIDE.md`: deployment (Vercel is the primary target;
+  `render.yaml` is an optional alternative for the backend)
+
+## Local development
+
+```bash
+cd backend && cp .env.example .env && npm ci && npm run dev
+cd frontend && cp .env.example .env && npm ci && npm run dev
+```
+
+The frontend reads the API URL from `VITE_API_URL` (see `frontend/.env.example`).
+A production build without `VITE_API_URL` fails at startup with a clear error.
