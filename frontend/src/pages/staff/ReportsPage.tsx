@@ -9,6 +9,7 @@ import { useToast } from '@/components/ui/toast-context'
 import { PeriodSelect } from '@/components/workflow/PeriodSelect'
 import { periodRange } from '@/lib/period'
 import { StatusChip } from '@/components/workflow/TaskBits'
+import ReportTabs from '@/components/workflow/ReportTabs'
 import { CONTENT_LABEL, errorMessage, fmtDate } from '@/lib/format'
 
 const BAR = ['bg-[#C4B5FD]', 'bg-[#93C5FD]', 'bg-[#F9A8D4]', 'bg-[#86E3CF]']
@@ -66,6 +67,7 @@ export default function ReportsPage() {
         back={list ? { to: '/reports', label: 'Laporan Progres' } : undefined}
         actions={<Button loading={download.isPending} onClick={() => download.mutate()}>Unduh Laporan</Button>}
       />
+      {!list && <ReportTabs />}
       <PeriodSelect onChange={setRange} />
       {isLoading && <LoadingState label="Menyusun laporan..." />}
       {isError && <ErrorState message="Gagal menyusun laporan." onRetry={() => refetch()} />}

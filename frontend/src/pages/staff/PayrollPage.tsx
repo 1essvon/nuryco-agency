@@ -1,179 +1,205 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, Download } from 'lucide-react'
-import { downloadBlob, payrollApi } from '@/services/workflow.service'
-import { Button, Card, ErrorState, Field, inputClass, LoadingState, Page, PageHeader, Table, textareaClass } from '@/components/ui/kit'
+import { CheckCircle2, Clock3, FileText, UserRound } from 'lucide-react'
+import { useAuth } from '@/contexts/useAuth'
+import { downloadBlob, payrollApi, type PayrollLine } from '@/services/workflow.service'
+import { Avatar, Button, Card, Chip, EmptyState, ErrorState, LoadingState, Page, PageHeader } from '@/components/ui/kit'
 import { useToast } from '@/components/ui/toast-context'
-import { PeriodSelect } from '@/components/workflow/PeriodSelect'
-import { periodRange } from '@/lib/period'
-import { CONTENT_LABEL, errorMessage, fmtDate, rupiah, type ContentType } from '@/lib/format'
+import ReportTabs from '@/components/workflow/ReportTabs'
+import AdjustmentModal from '@/components/workflow/AdjustmentModal'
+import { StatCard } from '@/components/workflow/PayrollStats'
+import { usePayrollAdjustments } from '@/components/workflow/payroll-adjustments'
+import { cx } from '@/lib/cx'
+import { currentPeriod, errorMessage, fmtDate, monthLabel, recentPeriods, ROLE_LABEL, rupiah, signedRupiah, SPECIALIZATION_LABEL } from '@/lib/format'
 
 /**
- * UC-19 Rekap Gaji dan Kinerja. No Figma screen exists: built with the same
- * components, colours and typography as Laporan Progres (FH-13). See
- * docs/ALIGNMENT_NOTES.md ("tanpa desain Figma, perlu ditinjau").
+ * UC-19 Rekap Gaji dan Kinerja — MH-16 (Manajer: hitung, sesuaikan, simpan)
+ * and FH-15 (Founder: hanya lihat). A saved month is final.
  */
 export default function PayrollPage() {
-  const toast = useToast()
+  const { user } = useAuth()
+  const isManager = user?.role === 'MANAGEMENT'
   const qc = useQueryClient()
-  const [range, setRange] = useState(() => periodRange('month'))
-  const [adjustmentState, setAdjustmentState] = useState<{ range: string; values: Record<string, { amount: string; note: string }> }>({ range: '', values: {} })
-  const rangeKey = `${range.from}|${range.to}`
-  // Adjustments belong to one period; switching period starts from empty.
-  const adjustments = adjustmentState.range === rangeKey ? adjustmentState.values : {}
-  const setAdjustments = (values: Record<string, { amount: string; note: string }>) => setAdjustmentState({ range: rangeKey, values })
-  const [notes, setNotes] = useState('')
-  const rates = useQuery({ queryKey: ['payroll', 'rates'], queryFn: payrollApi.rates })
-  const [rateEdits, setRateEdits] = useState<Record<string, string>>({})
-  const rateDraft: Record<string, string> = {
-    ...Object.fromEntries((rates.data ?? []).map((r) => [r.contentType, r.amount === null ? '' : String(r.amount)])),
-    ...rateEdits,
-  }
-  const setRateDraft = (next: Record<string, string>) => setRateEdits(next)
-  const preview = useQuery({ queryKey: ['payroll', 'preview', range], queryFn: () => payrollApi.preview(range.from, range.to) })
-  const recaps = useQuery({ queryKey: ['payroll', 'recaps'], queryFn: payrollApi.recaps })
+  const toast = useToast()
+  const [period, setPeriod] = useState(currentPeriod)
+  const [editing, setEditing] = useState<PayrollLine | null>(null)
+  const { adjustments, set, clear } = usePayrollAdjustments(period)
+  const { data, isLoading, isError, refetch } = useQuery({ queryKey: ['payroll', period], queryFn: () => payrollApi.get(period) })
 
+  const saved = data?.saved ?? null
+  const draft = !saved
+  // Unsaved: apply the Manager's pending adjustments on top of the live recap.
+  const lines = (data?.lines ?? []).map((l) => {
+    if (!draft) return l
+    const adj = adjustments[l.freelancerId]
+    const adjustment = adj?.amount ?? 0
+    return { ...l, adjustment, adjustmentNote: adj?.note ?? null, total: l.baseAmount === null ? null : l.baseAmount + adjustment }
+  })
+  const missing = (data?.missingRates.length ?? 0) > 0
+  const totalAdjustment = lines.reduce((s, l) => s + l.adjustment, 0)
+  const total = missing ? null : lines.reduce((s, l) => s + (l.total ?? 0), 0)
+  const canSave = isManager && draft && !missing && lines.length > 0
 
-  const saveRates = useMutation({
-    mutationFn: () =>
-      payrollApi.saveRates(
-        Object.entries(rateDraft)
-          .filter(([, v]) => v !== '')
-          .map(([contentType, v]) => ({ contentType: contentType as ContentType, amount: Number(v) })),
-      ),
+  const save = useMutation({
+    mutationFn: () => payrollApi.save(period, adjustments),
     onSuccess: () => {
-      toast('Tarif disimpan.')
-      qc.invalidateQueries({ queryKey: ['payroll'] })
+      toast(`Rekap ${monthLabel(period)} tersimpan`)
+      clear()
+      qc.invalidateQueries({ queryKey: ['payroll', period] })
     },
     onError: (e) => toast(errorMessage(e), 'error'),
   })
-  const saveRecap = useMutation({
-    mutationFn: () =>
-      payrollApi.save({
-        from: range.from,
-        to: range.to,
-        notes: notes.trim() || undefined,
-        adjustments: Object.entries(adjustments)
-          .filter(([, a]) => a.amount !== '' && Number(a.amount) !== 0)
-          .map(([freelancerId, a]) => ({ freelancerId, amount: Number(a.amount), note: a.note.trim() || undefined })),
-      }),
-    onSuccess: () => {
-      toast('Rekap gaji disimpan.')
-      qc.invalidateQueries({ queryKey: ['payroll', 'recaps'] })
-    },
+  const download = useMutation({
+    mutationFn: () => payrollApi.exportCsv(period),
+    onSuccess: (blob) => downloadBlob(blob, `rekap-gaji-${period}.csv`),
     onError: (e) => toast(errorMessage(e), 'error'),
   })
-  const exportRecap = useMutation({
-    mutationFn: (id: string) => payrollApi.exportCsv(id),
-    onSuccess: (blob, id) => downloadBlob(blob, `rekap-gaji-${id.slice(0, 8)}.csv`),
-    onError: (e) => toast(errorMessage(e), 'error'),
-  })
-
-  const lines = preview.data?.lines ?? []
-  const adj = (id: string) => Number(adjustments[id]?.amount || 0)
-  const grandTotal = lines.reduce((sum, l) => sum + l.baseAmount + adj(l.freelancerId), 0)
 
   return (
     <Page>
-      <PageHeader
-        title="Rekap Gaji dan Kinerja"
-        subtitle="Karya selesai per freelancer × tarif per jenis karya"
-        actions={<Button loading={saveRecap.isPending} disabled={lines.length === 0} onClick={() => saveRecap.mutate()}>Simpan Rekap</Button>}
-      />
-      <PeriodSelect onChange={setRange} />
+      <PageHeader title="Rekap Gaji dan Kinerja" subtitle="Honorarium freelancer dari karya selesai per periode" />
+      <ReportTabs />
 
-      <Card className="p-6">
-        <h2 className="font-semibold text-[#1E293B]">Tarif per jenis karya</h2>
-        <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {(['SCRIPT', 'DESIGN', 'VIDEO', 'PHOTO'] as ContentType[]).map((t) => (
-            <Field key={t} label={CONTENT_LABEL[t]}>
-              <input type="number" min={0} step={1000} className={inputClass} value={rateDraft[t] ?? ''} placeholder="Belum diatur" onChange={(e) => setRateDraft({ ...rateDraft, [t]: e.target.value })} />
-            </Field>
-          ))}
+      <div className="flex flex-wrap items-center gap-3">
+        <select
+          aria-label="Periode"
+          value={period}
+          onChange={(e) => setPeriod(e.target.value)}
+          className="h-11 min-w-52 rounded-xl border-[1.5px] border-[#6C2BD9] bg-white px-4 text-sm font-semibold capitalize"
+        >
+          {recentPeriods().map((p) => <option key={p} value={p}>{monthLabel(p)}</option>)}
+        </select>
+        {data && saved && <Chip tone="success">Tersimpan · {fmtDate(saved.createdAt)}</Chip>}
+        {data && saved && (
+          <span className="text-xs text-[#64748B]">
+            Disusun oleh {saved.createdBy.name} ({ROLE_LABEL[saved.createdBy.role ?? 'MANAGEMENT']})
+          </span>
+        )}
+        {data && draft && lines.length > 0 && !missing && <Chip tone="warning">Belum disimpan</Chip>}
+        <div className="ml-auto flex gap-3">
+          {draft ? (
+            <Button variant="outline" disabled title="Simpan rekap terlebih dahulu" className="border-[#CBD5E1] text-[#CBD5E1] opacity-100">Unduh Rekap</Button>
+          ) : (
+            <Button loading={download.isPending} onClick={() => download.mutate()}>Unduh Rekap</Button>
+          )}
+          {isManager && draft && (
+            <Button loading={save.isPending} disabled={!canSave} className={canSave ? undefined : "bg-[#CBD5E1] shadow-none opacity-100"} onClick={() => save.mutate()}>Simpan Rekap</Button>
+          )}
         </div>
-        <div className="mt-4 flex justify-end">
-          <Button variant="outline" loading={saveRates.isPending} onClick={() => saveRates.mutate()}>Simpan Tarif</Button>
-        </div>
-      </Card>
+      </div>
 
-      {preview.data?.warning && (
-        <p className="flex items-center gap-2 rounded-2xl bg-[#FEF3C7] px-4 py-3 text-sm font-medium text-[#B45309]">
-          <AlertTriangle size={18} /> {preview.data.warning}
-        </p>
+      {missing && (
+        <div className="flex items-start gap-4 rounded-2xl border-[1.5px] border-[#F59E0B]/60 bg-[#FEF3C7] px-5 py-4">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#F59E0B] font-bold text-white">!</span>
+          <div className="text-sm">
+            <p className="font-semibold text-[#B45309]">Ketentuan honorarium belum diatur</p>
+            <p className="text-[#B45309]">
+              Tarif per karya freelancer belum diisi ({data?.missingRates.join(', ')}).{' '}
+              {user?.role === 'FOUNDER' ? (
+                <>Atur di <Link to="/users" className="font-semibold underline">Pengaturan, Pengguna</Link>, lalu hitung ulang.</>
+              ) : (
+                'Minta Founder mengaturnya di Pengaturan, Pengguna, lalu hitung ulang.'
+              )}
+            </p>
+          </div>
+        </div>
       )}
 
-      <Card className="p-6">
-        <h2 className="mb-4 font-semibold text-[#1E293B]">Rekap periode</h2>
-        {preview.isLoading && <LoadingState />}
-        {preview.isError && <ErrorState message="Gagal menghitung rekap." onRetry={() => preview.refetch()} />}
-        {preview.data && lines.length === 0 && <p className="text-sm text-[#64748B]">Tidak ada karya selesai pada periode ini.</p>}
-        {lines.length > 0 && (
-          <Table head={['Freelancer', 'Karya selesai', 'Rincian', 'Tepat waktu', 'Rata-rata revisi', 'Honor dasar', 'Penyesuaian', 'Catatan', 'Total']}>
-            {lines.map((l) => (
-              <tr key={l.freelancerId}>
-                <td className="font-semibold">{l.freelancerName}</td>
-                <td>{l.completedCount}</td>
-                <td className="text-xs">
-                  {Object.entries(l.breakdown).map(([k, v]) => `${CONTENT_LABEL[k as ContentType] ?? 'Tanpa jenis'} ${v}`).join(', ')}
-                </td>
-                <td>{l.onTimeCount}</td>
-                <td>{l.avgRevisions.toLocaleString('id-ID')}</td>
-                <td>{rupiah(l.baseAmount)}</td>
-                <td>
-                  <input
-                    type="number"
-                    step={1000}
-                    aria-label={`Penyesuaian ${l.freelancerName}`}
-                    className={`${inputClass} h-9 w-32`}
-                    value={adjustments[l.freelancerId]?.amount ?? ''}
-                    onChange={(e) => setAdjustments({ ...adjustments, [l.freelancerId]: { note: adjustments[l.freelancerId]?.note ?? '', amount: e.target.value } })}
-                  />
-                </td>
-                <td>
-                  <input
-                    aria-label={`Catatan penyesuaian ${l.freelancerName}`}
-                    className={`${inputClass} h-9 w-40`}
-                    placeholder={adj(l.freelancerId) ? 'Wajib diisi' : ''}
-                    value={adjustments[l.freelancerId]?.note ?? ''}
-                    onChange={(e) => setAdjustments({ ...adjustments, [l.freelancerId]: { amount: adjustments[l.freelancerId]?.amount ?? '', note: e.target.value } })}
-                  />
-                </td>
-                <td className="font-semibold">{rupiah(l.baseAmount + adj(l.freelancerId))}</td>
-              </tr>
-            ))}
-          </Table>
-        )}
-        {lines.length > 0 && (
-          <div className="mt-4 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-            <Field label="Catatan rekap (opsional)">
-              <textarea className={`${textareaClass} md:w-96`} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={2000} />
-            </Field>
-            <p className="text-lg font-bold text-[#1E293B]">Total: {rupiah(grandTotal)}</p>
-          </div>
-        )}
-      </Card>
+      {isLoading && <LoadingState label="Menghitung rekap..." />}
+      {isError && <ErrorState message="Gagal memuat rekap gaji." onRetry={() => refetch()} />}
 
-      <Card className="p-6">
-        <h2 className="mb-4 font-semibold text-[#1E293B]">Rekap tersimpan</h2>
-        {recaps.data?.length === 0 && <p className="text-sm text-[#64748B]">Belum ada rekap tersimpan.</p>}
-        {!!recaps.data?.length && (
-          <Table head={['Periode', 'Total', 'Disimpan oleh', 'Tanggal', '']}>
-            {recaps.data.map((r) => (
-              <tr key={r.id}>
-                <td>{fmtDate(r.periodStart)} – {fmtDate(r.periodEnd)}</td>
-                <td className="font-semibold">{rupiah(Number(r.total))}</td>
-                <td>{r.createdBy.name}</td>
-                <td>{fmtDate(r.createdAt)}</td>
-                <td>
-                  <Button variant="soft" className="h-9" onClick={() => exportRecap.mutate(r.id)}>
-                    <Download size={14} /> Ekspor CSV
-                  </Button>
-                </td>
-              </tr>
-            ))}
-          </Table>
-        )}
-      </Card>
+      {data && (
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-[1.4fr_1fr_1fr_1fr]">
+          <StatCard icon={<FileText size={22} />} bg="bg-[#6C2BD9]" value={total === null ? '—' : rupiah(total)} label={total === null ? 'Honor belum dapat dihitung' : 'Total honor periode ini'} />
+          <StatCard icon={<CheckCircle2 size={22} />} bg="bg-[#10B981]" value={data.totals.completed} label="Karya selesai" />
+          <StatCard icon={<UserRound size={22} />} bg="bg-[#0284C7]" value={data.totals.freelancers} label="Freelancer dinilai" />
+          <StatCard icon={<Clock3 size={22} />} bg="bg-[#F59E0B]" value={data.totals.onTimeRate === null ? '—' : `${data.totals.onTimeRate}%`} label="Tepat waktu" />
+        </div>
+      )}
+
+      {data && (
+        <Card className="p-6">
+          <h2 className="font-semibold text-[#1E293B]">Rekap per Freelancer · {monthLabel(period)}</h2>
+          {lines.length === 0 ? (
+            <EmptyState title={`Belum ada karya selesai pada ${monthLabel(period)}`} description="Rekap terisi otomatis saat ada tugas berstatus Selesai. Pilih periode lain untuk melihat rekap." />
+          ) : (
+            <>
+              <div className="mt-4 overflow-x-auto">
+                <table className="w-full min-w-[920px] border-separate border-spacing-0 text-left text-sm">
+                  <thead>
+                    <tr className="text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">
+                      {['Freelancer', 'Karya selesai', 'Tepat waktu', 'Tarif/karya', 'Honor dasar', 'Penyesuaian', 'Total honor', 'Aksi'].map((h, i, all) => (
+                        <th key={h} className={cx('whitespace-nowrap bg-[#F8F9FA] px-4 py-3', i === 0 && 'rounded-l-xl', i === all.length - 1 && 'rounded-r-xl')}>{h}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="[&_td]:border-b [&_td]:border-[#E5E7EB] [&_td]:px-4 [&_td]:py-4">
+                    {lines.map((l) => (
+                      <tr key={l.freelancerId}>
+                        <td>
+                          <span className="flex items-center gap-3">
+                            <Avatar name={l.freelancerName} size={36} />
+                            <span>
+                              <span className="block font-semibold text-[#1E293B]">{l.freelancerName}</span>
+                              <span className="block text-xs text-[#64748B]">{l.specialization ? SPECIALIZATION_LABEL[l.specialization] : 'Freelancer'}</span>
+                            </span>
+                          </span>
+                        </td>
+                        <td>{l.completedCount}</td>
+                        <td>{l.onTimeRate}%</td>
+                        <td>{l.rate === null ? <span className="font-semibold text-[#E11D48]">Belum diatur</span> : rupiah(l.rate)}</td>
+                        <td>{l.baseAmount === null ? '—' : rupiah(l.baseAmount)}</td>
+                        <td title={l.adjustmentNote ?? undefined} className={cx('font-semibold', l.adjustment > 0 && 'text-[#047857]', l.adjustment < 0 && 'text-[#E11D48]')}>
+                          {l.rate === null ? '—' : signedRupiah(l.adjustment)}
+                        </td>
+                        <td className="font-bold text-[#1E293B]">{l.total === null ? '—' : rupiah(l.total)}</td>
+                        <td>
+                          <span className="flex gap-4 font-semibold text-[#6C2BD9]">
+                            <Link to={`/payroll/${l.freelancerId}?period=${period}`}>Detail</Link>
+                            {isManager && draft && l.rate !== null && (
+                              <button type="button" onClick={() => setEditing(l)}>Sesuaikan</button>
+                            )}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                    <tr className="font-bold [&_td]:border-0 [&_td]:bg-[#F3EEFD]">
+                      <td className="rounded-l-xl">Total</td>
+                      <td>{data.totals.completed}</td>
+                      <td>{data.totals.onTimeRate === null ? '—' : `${data.totals.onTimeRate}%`}</td>
+                      <td />
+                      <td>{missing ? '—' : rupiah(lines.reduce((s, l) => s + (l.baseAmount ?? 0), 0))}</td>
+                      <td className={cx(totalAdjustment > 0 && 'text-[#047857]', totalAdjustment < 0 && 'text-[#E11D48]')}>{missing ? '' : signedRupiah(totalAdjustment)}</td>
+                      <td className="text-[#6C2BD9]">{total === null ? '—' : rupiah(total)}</td>
+                      <td className="rounded-r-xl" />
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <p className="mt-4 text-xs text-[#64748B]">
+                Honor dasar = karya selesai × tarif per karya.{' '}
+                {isManager && draft
+                  ? 'Penyesuaian dapat ditambah atau dikurangi dengan catatan. Rekap belum tersimpan sampai tombol Simpan Rekap ditekan.'
+                  : 'Penyesuaian diinput oleh Manajer beserta catatannya.'}
+              </p>
+            </>
+          )}
+        </Card>
+      )}
+
+      {editing && (
+        <AdjustmentModal
+          line={editing}
+          period={period}
+          current={adjustments[editing.freelancerId]}
+          onClose={() => setEditing(null)}
+          onSave={(value) => {
+            set(editing.freelancerId, value)
+            setEditing(null)
+          }}
+        />
+      )}
     </Page>
   )
 }

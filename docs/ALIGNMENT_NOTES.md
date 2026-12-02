@@ -31,7 +31,7 @@ ditunda (lihat kolom catatan); **ditunda** = belum dikerjakan.
 | 16 | Bank Aset | selesai | FH-14, MH-15, FR-12 | `GET/POST /api/assets`, `DELETE /api/assets/:id?confirm=true` | `use-cases.test.ts` | Founder boleh tambah (keputusan 4). Kategori Brand/Referensi/Template (+Foto/Footage). Duplikat → 409 `DUPLICATE_ASSET` lalu konfirmasi. Hapus butuh konfirmasi. Aset umum (tanpa proyek) terlihat semua peran. |
 | 17 | Unduh Aset | selesai | FH-14 "Buka" | `POST /api/assets/:id/download`, `GET /api/assets/:id/downloads` | `use-cases.test.ts` | Freelancer hanya aset umum + proyek yang ditugaskan. `AssetDownloadLog`. |
 | 18 | Laporan Progress | selesai | FH-13(a..d), MH-14(a..d) | `GET /api/reports/progress`, `GET /api/reports/progress.csv` | `use-cases.test.ts` | Periode + cabang; total, selesai, tepat waktu, terlambat, posting terlambat, rata-rata revisi, per jenis konten & per cabang; drill-down; ekspor CSV (PDF via cetak browser belum dibuat). |
-| 19 | Rekap Gaji & Kinerja | selesai | **tanpa desain Figma, perlu ditinjau** | `/api/payroll/rates`, `/preview`, `/recaps`, `/recaps/:id/export.csv` | `use-cases.test.ts` | Karya Selesai (submission APPROVED di periode) × tarif per jenis (`HonorRate`), penyesuaian + catatan wajib, simpan, ekspor CSV, peringatan tarif belum diatur. UI memakai komponen/warna/tipografi halaman Laporan (FH-13). |
+| 19 | Rekap Gaji & Kinerja | selesai | FH-15, FH-15a (Founder, hanya lihat); MH-16, MH-16a–e (Manajer) — desain dari arsip `akses_founder` / `akses_manajer` | `GET /api/payroll?period=YYYY-MM`, `POST /api/payroll` (Manajer), `GET /api/payroll/freelancers/:id`, `GET /api/payroll/export.csv` | `use-cases.test.ts` | Honor dasar = karya selesai (submission APPROVED di bulan itu) × **tarif per karya freelancer** (`User.ratePerWork`, diatur Founder di Pengaturan › Pengguna). Penyesuaian bonus/potongan + catatan wajib, hanya Manajer, sebelum disimpan. Satu rekap per bulan, final setelah disimpan; Unduh Rekap (CSV) hanya setelah tersimpan. Tarif belum diatur → banner, honor "—", Simpan nonaktif. Tab "Laporan Progres \| Rekap Gaji dan Kinerja". |
 
 Tambahan dari Figma (keputusan 5): **Laporan Saya** (FR-09, `GET /api/freelancer-portal/report`),
 **Riwayat Tugas** (FR-10, `GET /api/freelancer-portal/history`), **Komentar tugas**
@@ -51,7 +51,7 @@ tersimpan, pengiriman: TODO), **Panduan pertama kali** (02a, disimpan per browse
 | 5 | Laporan Saya, Riwayat, Komentar, Content Planner, Email harian | Ikuti Figma. Email harian: toggle saja (TODO kirim). Content Planner: **ditunda**. |
 | 6 | Login | Email + password. |
 | 7 | Brief ↔ Tugas | `Task.briefId` opsional. |
-| 8 | UC-19 tanpa Figma | Halaman sederhana bergaya FH-13; **perlu ditinjau desainer**. |
+| 8 | UC-19 tanpa Figma | Awalnya dibuat bergaya FH-13; **kemudian desain FH-15/MH-16 diberikan dan halaman dibangun ulang mengikutinya**. Tarif dipindah dari per jenis konten ke per freelancer (sesuai desain dan `Freelancer.tarifPerKarya` di UML). |
 | 9 | Banyak penanggung jawab | `TaskAssignment` banyak-ke-banyak; UI menampilkan penanggung jawab utama (assignment aktif paling awal). |
 
 ## Konflik/ambiguitas baru (diputuskan sendiri)
@@ -67,6 +67,8 @@ tersimpan, pengiriman: TODO), **Panduan pertama kali** (02a, disimpan per browse
 | N7 | Halaman lama Manajemen Project/Client/Task/Freelancer | Dipertahankan sebagai halaman bantuan: Proyek, Klien, Daftar Tugas di submenu "Konten dan Brief"/"Proyek Cabang" (form assign masih di sana). "Manajemen Freelancer" digantikan **Pengguna** (route `/freelancers` hanya Founder, tidak di menu). Halaman pemantauan daftar lama dan header berangka statis dihapus. |
 | N8 | Notifikasi Founder | Figma Founder tidak punya menu Notifikasi; diakses lewat ikon lonceng (semua peran). Manajer punya menu Notifikasi (MH). |
 | N9 | Kalender | Dibuat sebagai grid bulan sendiri (bukan FullCalendar) agar sesuai gaya kartu Figma. |
+| N11 | UC-19 desain: siapa menyimpan | Desain: "Penyesuaian diinput oleh Manajer" dan Founder "hanya lihat" → `POST /api/payroll` hanya MANAGEMENT; Founder hanya melihat dan mengunduh. Tarif diatur Founder (banner MH-16d). |
+| N12 | UC-19 penyesuaian sebelum disimpan | Disimpan di sisi klien (dibagi antara tabel dan halaman detail) sampai "Simpan Rekap"; tidak ada draf di server. |
 | N10 | Panduan 02a | Status "sudah dilihat" disimpan di `localStorage` per pengguna (kolom `User.onboardedAt` sudah ada untuk versi server). |
 
 ## Perbandingan visual dengan Figma (layar kunci)
@@ -101,5 +103,5 @@ screenshot Figma. Selisih yang tersisa:
 4. Migrasi `20261201090000_*` dan `20261201100000_*` belum dijalankan ke DB
    mana pun; cek duplikat nama proyek sebelum menerapkan (lihat komentar di
    migrasi).
-5. Desain UC-19 Rekap Gaji perlu ditinjau desainer.
+5. UC-19: rekap tersimpan bersifat final (tidak ada "buka kembali"); bila perlu koreksi setelah disimpan, butuh keputusan alur baru. Kredit karya = submission APPROVED dengan `reviewedAt` di bulan tersebut (N5).
 6. Jadwal Vercel Cron harian (plan Hobby); H-1 lebih presisi bila per jam.

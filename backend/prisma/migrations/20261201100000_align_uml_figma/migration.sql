@@ -48,6 +48,7 @@ ALTER TYPE "NotificationType" ADD VALUE 'TASK_DONE';
 -- AlterTable
 ALTER TABLE "users" ADD COLUMN     "onboardedAt" TIMESTAMP(3),
 ADD COLUMN     "phone" TEXT,
+ADD COLUMN     "ratePerWork" DECIMAL(12,2),
 ADD COLUMN     "specialization" "Specialization";
 
 -- AlterTable
@@ -165,21 +166,11 @@ CREATE TABLE "asset_download_logs" (
 );
 
 -- CreateTable
-CREATE TABLE "honor_rates" (
-    "id" UUID NOT NULL,
-    "contentType" "ContentType" NOT NULL,
-    "amount" DECIMAL(12,2) NOT NULL,
-    "updatedAt" TIMESTAMP(3) NOT NULL,
-
-    CONSTRAINT "honor_rates_pkey" PRIMARY KEY ("id")
-);
-
--- CreateTable
 CREATE TABLE "payroll_recaps" (
     "id" UUID NOT NULL,
+    "period" TEXT NOT NULL,
     "periodStart" TIMESTAMP(3) NOT NULL,
     "periodEnd" TIMESTAMP(3) NOT NULL,
-    "notes" TEXT,
     "total" DECIMAL(14,2) NOT NULL,
     "createdById" UUID NOT NULL,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -191,13 +182,13 @@ CREATE TABLE "payroll_recaps" (
 CREATE TABLE "payroll_recap_items" (
     "id" UUID NOT NULL,
     "completedCount" INTEGER NOT NULL,
-    "breakdown" JSONB NOT NULL,
+    "onTimeCount" INTEGER NOT NULL DEFAULT 0,
+    "avgRevisions" DOUBLE PRECISION NOT NULL DEFAULT 0,
+    "rate" DECIMAL(12,2) NOT NULL,
     "baseAmount" DECIMAL(14,2) NOT NULL,
     "adjustment" DECIMAL(14,2) NOT NULL DEFAULT 0,
     "adjustmentNote" TEXT,
     "total" DECIMAL(14,2) NOT NULL,
-    "onTimeCount" INTEGER NOT NULL DEFAULT 0,
-    "avgRevisions" DOUBLE PRECISION NOT NULL DEFAULT 0,
     "recapId" UUID NOT NULL,
     "freelancerId" UUID NOT NULL,
 
@@ -229,13 +220,10 @@ CREATE INDEX "asset_download_logs_assetId_idx" ON "asset_download_logs"("assetId
 CREATE INDEX "asset_download_logs_userId_idx" ON "asset_download_logs"("userId");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "honor_rates_contentType_key" ON "honor_rates"("contentType");
+CREATE UNIQUE INDEX "payroll_recaps_period_key" ON "payroll_recaps"("period");
 
 -- CreateIndex
-CREATE INDEX "payroll_recaps_periodStart_periodEnd_idx" ON "payroll_recaps"("periodStart", "periodEnd");
-
--- CreateIndex
-CREATE INDEX "payroll_recap_items_recapId_idx" ON "payroll_recap_items"("recapId");
+CREATE UNIQUE INDEX "payroll_recap_items_recapId_freelancerId_key" ON "payroll_recap_items"("recapId", "freelancerId");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "projects_clientId_name_key" ON "projects"("clientId", "name");
@@ -311,6 +299,7 @@ ALTER TABLE "payroll_recap_items" ADD CONSTRAINT "payroll_recap_items_recapId_fk
 
 -- AddForeignKey
 ALTER TABLE "payroll_recap_items" ADD CONSTRAINT "payroll_recap_items_freelancerId_fkey" FOREIGN KEY ("freelancerId") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
 
 
 -- Default system settings row (FH-16).

@@ -22,6 +22,8 @@ interface NavItem {
   label: string
   path: string
   icon: LucideIcon
+  /** Other paths that keep this item highlighted. */
+  also?: string[]
   children?: Array<{ label: string; path: string }>
 }
 
@@ -57,15 +59,8 @@ const founderNavigation: NavItem[] = [
       { label: 'Eskalasi', path: '/escalations' },
     ],
   },
-  {
-    label: 'Laporan Progres',
-    path: '/reports',
-    icon: BarChart3,
-    children: [
-      { label: 'Laporan', path: '/reports' },
-      { label: 'Rekap Gaji', path: '/payroll' },
-    ],
-  },
+  // Rekap Gaji is a tab inside Laporan Progres (MH-16 / FH-15).
+  { label: 'Laporan Progres', path: '/reports', icon: BarChart3, also: ['/payroll'] },
   { label: 'Aset', path: '/assets', icon: Link2 },
   {
     label: 'Pengaturan',
@@ -111,15 +106,8 @@ const managerNavigation: NavItem[] = [
       { label: 'Eskalasi', path: '/escalations' },
     ],
   },
-  {
-    label: 'Laporan Progres',
-    path: '/reports',
-    icon: BarChart3,
-    children: [
-      { label: 'Laporan', path: '/reports' },
-      { label: 'Rekap Gaji', path: '/payroll' },
-    ],
-  },
+  // Rekap Gaji is a tab inside Laporan Progres (MH-16 / FH-15).
+  { label: 'Laporan Progres', path: '/reports', icon: BarChart3, also: ['/payroll'] },
   { label: 'Aset', path: '/assets', icon: Link2 },
   { label: 'Profil', path: '/settings', icon: User },
 ]
@@ -212,6 +200,7 @@ export default function Sidebar() {
           const Icon = item.icon
           const groupActive =
             matches(location.pathname, item.path) ||
+            !!item.also?.some((p) => matches(location.pathname, p)) ||
             !!item.children?.some((child) => matches(location.pathname, child.path))
           const isActive = groupActive && !item.children
 

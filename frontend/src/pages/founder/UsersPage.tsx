@@ -5,10 +5,10 @@ import { staffApi, userApi, type ManagedUser } from '@/services/workflow.service
 import { Avatar, Button, Card, Chip, EmptyState, ErrorState, Field, inputClass, LoadingState, Modal, Page, PageHeader, Table } from '@/components/ui/kit'
 import { cx } from '@/lib/cx'
 import { useToast } from '@/components/ui/toast-context'
-import { errorCode, errorMessage, fmtDate, ROLE_LABEL, SPECIALIZATION_LABEL } from '@/lib/format'
+import { errorCode, errorMessage, fmtDate, ROLE_LABEL, rupiah, SPECIALIZATION_LABEL } from '@/lib/format'
 
-type FormState = { id?: string; name: string; email: string; phone: string; role: 'MANAGEMENT' | 'FREELANCER'; specialization: '' | 'WRITER' | 'DESIGNER' | 'EDITOR'; password: string }
-const EMPTY: FormState = { name: '', email: '', phone: '', role: 'FREELANCER', specialization: 'WRITER', password: '' }
+type FormState = { id?: string; name: string; email: string; phone: string; role: 'MANAGEMENT' | 'FREELANCER'; specialization: '' | 'WRITER' | 'DESIGNER' | 'EDITOR'; ratePerWork: string; password: string }
+const EMPTY: FormState = { name: '', email: '', phone: '', role: 'FREELANCER', specialization: 'WRITER', ratePerWork: '', password: '' }
 
 interface ActiveTask { id: string; title: string; deadline: string | null }
 
@@ -27,7 +27,14 @@ export default function UsersPage() {
 
   const save = useMutation({
     mutationFn: (f: FormState) => {
-      const body = { name: f.name, email: f.email, phone: f.phone || null, role: f.role, specialization: f.role === 'FREELANCER' ? f.specialization || null : null }
+      const body = {
+        name: f.name,
+        email: f.email,
+        phone: f.phone || null,
+        role: f.role,
+        specialization: f.role === 'FREELANCER' ? f.specialization || null : null,
+        ratePerWork: f.role === 'FREELANCER' && f.ratePerWork !== '' ? Number(f.ratePerWork) : null,
+      }
       return f.id ? userApi.update(f.id, body) : userApi.create({ ...body, password: f.password })
     },
     onSuccess: (_d, f) => {
@@ -93,6 +100,11 @@ export default function UsersPage() {
                 <td>
                   {ROLE_LABEL[u.role]}
                   {u.specialization && <span className="block text-xs text-[#64748B]">{SPECIALIZATION_LABEL[u.specialization]}</span>}
+                  {u.role === 'FREELANCER' && (
+                    <span className={`block text-xs ${u.ratePerWork === null ? 'font-semibold text-[#E11D48]' : 'text-[#64748B]'}`}>
+                      {u.ratePerWork === null ? 'Tarif belum diatur' : `${rupiah(Number(u.ratePerWork))}/karya`}
+                    </span>
+                  )}
                 </td>
                 <td>{u.role === 'FREELANCER' ? u.branches.join(', ') || '—' : 'Semua cabang'}</td>
                 <td>
@@ -110,7 +122,7 @@ export default function UsersPage() {
                   )}
                   {menu === u.id && (
                     <div className="absolute right-3 z-10 mt-1 flex w-48 flex-col rounded-2xl bg-white p-2 text-left shadow-xl" onMouseLeave={() => setMenu(null)}>
-                      <button type="button" className="rounded-lg px-3 py-2 text-sm hover:bg-[#F3EEFD]" onClick={() => { setMenu(null); setForm({ id: u.id, name: u.name, email: u.email, phone: u.phone ?? '', role: u.role === 'MANAGEMENT' ? 'MANAGEMENT' : 'FREELANCER', specialization: u.specialization ?? '', password: '' }) }}>
+                      <button type="button" className="rounded-lg px-3 py-2 text-sm hover:bg-[#F3EEFD]" onClick={() => { setMenu(null); setForm({ id: u.id, name: u.name, email: u.email, phone: u.phone ?? '', role: u.role === 'MANAGEMENT' ? 'MANAGEMENT' : 'FREELANCER', specialization: u.specialization ?? '', ratePerWork: u.ratePerWork === null ? '' : String(Number(u.ratePerWork)), password: '' }) }}>
                         Ubah data
                       </button>
                       <button type="button" className="rounded-lg px-3 py-2 text-sm hover:bg-[#F3EEFD]" onClick={() => { setMenu(null); setStatus.mutate({ user: u, isActive: !u.isActive }) }}>
@@ -164,6 +176,11 @@ export default function UsersPage() {
                 </Field>
               )}
             </div>
+            {form.role === 'FREELANCER' && (
+              <Field label="Tarif per karya (Rp)" hint="Dipakai untuk Rekap Gaji: honor dasar = karya selesai × tarif.">
+                <input type="number" min={0} step={1000} className={inputClass} value={form.ratePerWork} onChange={(e) => setForm({ ...form, ratePerWork: e.target.value })} placeholder="Belum diatur" />
+              </Field>
+            )}
             {!form.id && (
               <Field label="Password awal" hint="Minimal 8 karakter. Minta pengguna menggantinya di Profil.">
                 <input type="password" className={inputClass} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} autoComplete="new-password" />

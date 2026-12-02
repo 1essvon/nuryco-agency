@@ -227,26 +227,49 @@ export const reportApi = {
 export interface PayrollLine {
   freelancerId: string
   freelancerName: string
+  specialization: 'WRITER' | 'DESIGNER' | 'EDITOR' | null
   completedCount: number
-  breakdown: Record<string, number>
-  baseAmount: number
+  onTimeCount: number
+  onTimeRate: number
+  avgRevisions: number
+  rate: number | null
+  baseAmount: number | null
   adjustment: number
   adjustmentNote: string | null
-  total: number
-  onTimeCount: number
-  avgRevisions: number
+  total: number | null
+}
+
+export interface PayrollRecap {
+  period: string
+  saved: { id: string; createdAt: string; createdBy: Person } | null
+  lines: PayrollLine[]
+  missingRates: string[]
+  totals: { completed: number; freelancers: number; onTimeRate: number | null; baseAmount: number | null; adjustment: number; total: number | null }
+}
+
+export interface FreelancerPayroll {
+  period: string
+  saved: boolean
+  freelancer: { id: string; name: string; specialization: PayrollLine['specialization']; rate: number | null }
+  summary: { completed: number; onTimeRate: number | null; avgRevisions: number; baseAmount: number | null; adjustment: number; adjustmentNote: string | null; total: number | null }
+  works: Array<{ taskId: string; title: string; branch: string; completedAt: string; revisionCount: number; onTime: boolean; honor: number | null }>
+}
+
+export interface PayrollAdjustment {
+  amount: number
+  note: string
 }
 
 export const payrollApi = {
-  rates: async () => (await api.get<Ok<Array<{ contentType: ContentType; amount: number | null }>>>('/payroll/rates')).data.data,
-  saveRates: async (rates: Array<{ contentType: ContentType; amount: number }>) => (await api.put('/payroll/rates', { rates })).data,
-  preview: async (from: string, to: string) =>
-    (await api.get<Ok<{ lines: PayrollLine[]; total: number; missingRates: string[]; warning: string | null }>>('/payroll/preview', { params: { from, to } })).data.data,
-  save: async (body: { from: string; to: string; notes?: string; adjustments: Array<{ freelancerId: string; amount: number; note?: string }> }) =>
-    (await api.post<Ok<{ id: string }>>('/payroll/recaps', body)).data,
-  recaps: async () =>
-    (await api.get<Ok<Array<{ id: string; periodStart: string; periodEnd: string; total: string; createdAt: string; createdBy: Person }>>>('/payroll/recaps')).data.data,
-  exportCsv: async (id: string) => (await api.get<Blob>(`/payroll/recaps/${id}/export.csv`, { responseType: 'blob' })).data,
+  get: async (period: string) => (await api.get<Ok<PayrollRecap>>('/payroll', { params: { period } })).data.data,
+  freelancer: async (id: string, period: string) =>
+    (await api.get<Ok<FreelancerPayroll>>(`/payroll/freelancers/${id}`, { params: { period } })).data.data,
+  save: async (period: string, adjustments: Record<string, PayrollAdjustment>) =>
+    (await api.post('/payroll', {
+      period,
+      adjustments: Object.entries(adjustments).map(([freelancerId, a]) => ({ freelancerId, amount: a.amount, note: a.note })),
+    })).data,
+  exportCsv: async (period: string) => (await api.get<Blob>('/payroll/export.csv', { params: { period }, responseType: 'blob' })).data,
 }
 
 export interface ManagedUser {
@@ -256,6 +279,7 @@ export interface ManagedUser {
   phone: string | null
   role: 'FOUNDER' | 'MANAGEMENT' | 'FREELANCER'
   specialization: 'WRITER' | 'DESIGNER' | 'EDITOR' | null
+  ratePerWork: string | number | null
   isActive: boolean
   lockedUntil: string | null
   activeTaskCount: number

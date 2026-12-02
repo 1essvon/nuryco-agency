@@ -9,12 +9,13 @@ import assetRoutes from '../routes/asset.routes'
 import escalationRoutes from '../routes/escalation.routes'
 import notificationRoutes from '../routes/notification.routes'
 import cronRoutes from '../routes/cron.routes'
+import { payrollRouter } from '../routes/report.routes'
 import { planReminders, rescheduleReminders } from '../domain/deadline-scheduler'
 import { runDeadlineNotifications } from '../domain/deadline-runner'
 import { requestRevision } from '../domain/review'
 import { checkDraftLink } from '../domain/draft-link'
 import { summarize, type ReportTask } from '../domain/report'
-import { computePayroll } from '../domain/payroll'
+import { computePayroll, monthRange } from '../domain/payroll'
 import { deadlineState } from '../domain/settings'
 import { kanbanColumn, taskFlags } from '../domain/task-flags'
 import { DEFAULT_SETTINGS } from '../domain/settings'
@@ -36,6 +37,7 @@ before(async () => {
     app.use('/api/escalations', escalationRoutes)
     app.use('/api/notifications', notificationRoutes)
     app.use('/api/cron', cronRoutes)
+    app.use('/api/payroll', payrollRouter)
   })
 })
 after(async () => {
@@ -443,22 +445,80 @@ test('UC-18: report summary counts on-time, late, post-late and average revision
   assert.equal(r.byContentType.VIDEO.total, 2)
 })
 
-test('UC-19: honor = completed works x rate per content type + adjustment; missing rates reported', () => {
+test('UC-19: honor = karya selesai × tarif freelancer + penyesuaian; missing rate blocks totals', () => {
   const works = [
-    { freelancerId: 'f1', freelancerName: 'Ana', contentType: 'VIDEO' as const, onTime: true, revisionCount: 1 },
-    { freelancerId: 'f1', freelancerName: 'Ana', contentType: 'VIDEO' as const, onTime: false, revisionCount: 3 },
-    { freelancerId: 'f1', freelancerName: 'Ana', contentType: 'DESIGN' as const, onTime: true, revisionCount: 0 },
-    { freelancerId: 'f2', freelancerName: 'Budi', contentType: 'PHOTO' as const, onTime: true, revisionCount: 0 },
+    { freelancerId: 'f1', onTime: true, revisionCount: 1 },
+    { freelancerId: 'f1', onTime: false, revisionCount: 2 },
+    { freelancerId: 'f1', onTime: true, revisionCount: 0 },
+    { freelancerId: 'f2', onTime: true, revisionCount: 0 },
   ]
-  const r = computePayroll(works, { VIDEO: 150000, DESIGN: 75000 }, { f1: { amount: -25000, note: 'Telat' } })
-  const ana = r.lines.find((l) => l.freelancerId === 'f1')!
-  assert.equal(ana.completedCount, 3)
-  assert.equal(ana.baseAmount, 375000)
-  assert.equal(ana.total, 350000)
-  assert.equal(ana.onTimeCount, 2)
-  assert.deepEqual(ana.breakdown, { VIDEO: 2, DESIGN: 1 })
-  assert.deepEqual(r.missingRates, ['PHOTO'])
-  assert.equal(r.total, 350000)
+  const people = [
+    { id: 'f1', name: 'Dimas P', specialization: 'EDITOR', rate: 150000 },
+    { id: 'f2', name: 'Bagas T', specialization: 'EDITOR', rate: 150000 },
+  ]
+  const r = computePayroll(works, people, { f1: { amount: 100000, note: 'Bonus' }, f2: { amount: -50000, note: 'Telat' } })
+  const dimas = r.lines.find((l) => l.freelancerId === 'f1')!
+  assert.equal(dimas.completedCount, 3)
+  assert.equal(dimas.baseAmount, 450000)
+  assert.equal(dimas.total, 550000)
+  assert.equal(dimas.onTimeRate, 67)
+  assert.equal(dimas.avgRevisions, 1)
+  assert.equal(r.totals.total, 650000)
+  assert.equal(r.totals.adjustment, 50000)
+  assert.equal(r.totals.onTimeRate, 75)
+  assert.deepEqual(r.missingRates, [])
+
+  const missing = computePayroll(works, [people[0], { ...people[1], rate: null }])
+  assert.deepEqual(missing.missingRates, ['Bagas T'])
+  assert.equal(missing.totals.total, null)
+  assert.equal(missing.lines.find((l) => l.freelancerId === 'f2')!.baseAmount, null)
+})
+
+test('UC-19: monthRange parses YYYY-MM', () => {
+  const r = monthRange('2026-11')!
+  assert.equal(r.start.getDate(), 1)
+  assert.equal(r.end.getDate(), 30)
+  assert.equal(monthRange('2026-13'), null)
+})
+
+test('UC-19: only the Manager saves; saved month is final; rates and notes are required', async () => {
+  mockAuthUsers(m, prisma)
+  let saved: any = null
+  m.set(prisma.payrollRecap, 'findUnique', async () => saved)
+  m.set(prisma.submission, 'findMany', async () => [
+    { reviewedAt: new Date('2026-11-05'), submittedById: ids.freelancer, task: { id: ids.task, title: 'Reels', deadline: new Date('2026-11-10'), revisionCount: 1, contentType: 'VIDEO', project: { name: 'P', branch: null } } },
+  ])
+  let rate: string | null = null
+  m.set(prisma.user, 'findMany', async () => [{ id: ids.freelancer, name: 'Dimas P', specialization: 'EDITOR', ratePerWork: rate }])
+  let created: any
+  m.set(prisma.payrollRecap, 'create', async (a: any) => ((created = a.data), { id: ids.other, createdAt: new Date() }))
+
+  assert.equal((await call(server.url, 'POST', '/api/payroll', 'FOUNDER', { period: '2026-11' })).status, 403)
+
+  const noRate = await call(server.url, 'POST', '/api/payroll', 'MANAGEMENT', { period: '2026-11' })
+  assert.equal(noRate.status, 400)
+  assert.equal(noRate.body.code, 'MISSING_RATES')
+
+  rate = '150000'
+  const preview = await call(server.url, 'GET', '/api/payroll?period=2026-11', 'FOUNDER')
+  assert.equal(preview.status, 200)
+  assert.equal(preview.body.data.saved, null)
+  assert.equal(preview.body.data.totals.total, 150000)
+
+  const noNote = await call(server.url, 'POST', '/api/payroll', 'MANAGEMENT', { period: '2026-11', adjustments: [{ freelancerId: ids.freelancer, amount: 100000 }] })
+  assert.equal(noNote.status, 400)
+
+  const ok = await call(server.url, 'POST', '/api/payroll', 'MANAGEMENT', { period: '2026-11', adjustments: [{ freelancerId: ids.freelancer, amount: 100000, note: 'Bonus kejar tayang' }] })
+  assert.equal(ok.status, 201)
+  assert.equal(created.period, '2026-11')
+  assert.equal(created.total, 250000)
+  assert.equal(created.createdById, ids.manager)
+  assert.equal(created.items.create[0].adjustmentNote, 'Bonus kejar tayang')
+
+  saved = { id: ids.other }
+  assert.equal((await call(server.url, 'POST', '/api/payroll', 'MANAGEMENT', { period: '2026-11' })).status, 409)
+  assert.equal((await call(server.url, 'GET', '/api/payroll?period=2026-11', 'FREELANCER')).status, 403)
+  assert.equal((await call(server.url, 'GET', '/api/payroll?period=bulan', 'MANAGEMENT')).status, 400)
 })
 
 // ---------------------------------------------------------------- Eskalasi / Notifikasi

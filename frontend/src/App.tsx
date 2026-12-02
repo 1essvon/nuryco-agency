@@ -27,6 +27,7 @@ const TaskDetailPage = lazy(() => import('@/pages/staff/TaskDetailPage'))
 const EscalationsPage = lazy(() => import('@/pages/staff/EscalationsPage'))
 const ReportsPage = lazy(() => import('@/pages/staff/ReportsPage'))
 const PayrollPage = lazy(() => import('@/pages/staff/PayrollPage'))
+const PayrollDetailPage = lazy(() => import('@/pages/staff/PayrollDetailPage'))
 const UsersPage = lazy(() => import('@/pages/founder/UsersPage'))
 const RulesPage = lazy(() => import('@/pages/founder/RulesPage'))
 const CalendarPage = lazy(() => import('@/pages/shared/CalendarPage'))
@@ -384,6 +385,7 @@ function AppRoutes() {
           <Route path="/escalations" element={<EscalationsPage />} />
           <Route path="/reports" element={<ReportsPage />} />
           <Route path="/payroll" element={<PayrollPage />} />
+          <Route path="/payroll/:id" element={<PayrollDetailPage />} />
           <Route path="/assets" element={<AssetsPage />} />
         </Route>
       </Route>

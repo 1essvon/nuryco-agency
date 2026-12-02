@@ -14,6 +14,7 @@ const userSelect = {
   phone: true,
   role: true,
   specialization: true,
+  ratePerWork: true,
   isActive: true,
   lockedUntil: true,
   createdAt: true,
@@ -30,6 +31,8 @@ const baseUserSchema = z.object({
   phone: phoneSchema.nullish(),
   role: z.enum(['MANAGEMENT', 'FREELANCER'], { message: 'Peran harus Manajer atau Freelancer' }),
   specialization: z.enum(['WRITER', 'DESIGNER', 'EDITOR']).nullish(),
+  /// UC-19: tarif per karya (Freelancer only).
+  ratePerWork: z.number().min(0, 'Tarif tidak boleh negatif').max(1_000_000_000).nullish(),
 })
 
 const createUserSchema = baseUserSchema
@@ -111,6 +114,7 @@ export const createUser = handler('menambahkan pengguna', async (req, res) => {
       phone: data.phone ?? null,
       role: data.role,
       specialization: data.role === 'FREELANCER' ? data.specialization ?? null : null,
+      ratePerWork: data.role === 'FREELANCER' ? data.ratePerWork ?? null : null,
       password: await bcrypt.hash(data.password, 10),
     },
     select: userSelect,
@@ -147,7 +151,8 @@ export const updateUser = handler('memperbarui pengguna', async (req, res) => {
       ...(data.specialization !== undefined && {
         specialization: role === 'FREELANCER' ? data.specialization : null,
       }),
-      ...(role !== 'FREELANCER' && { specialization: null }),
+      ...(data.ratePerWork !== undefined && { ratePerWork: role === 'FREELANCER' ? data.ratePerWork : null }),
+      ...(role !== 'FREELANCER' && { specialization: null, ratePerWork: null }),
       // A role change must invalidate existing sessions.
       ...(roleChanged && { tokenVersion: { increment: 1 } }),
     },

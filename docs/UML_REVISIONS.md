@@ -46,9 +46,10 @@ TEMPLATE, PHOTO, FOOTAGE}`, `KategoriBantuan {TIME, MATERIAL, BRIEF_UNCLEAR, OTH
 
 ### Freelancer
 - `spesialisasi : String` → `specialization : Spesialisasi`.
-- `tarifPerKarya : double` **dipindah** ke kelas baru `TarifHonor
-  (contentType : JenisKonten, amount : decimal)` karena UC-19 menghitung
-  "karya × tarif per jenis karya", bukan satu tarif per freelancer.
+- `tarifPerKarya : double` **tetap** (di kode `ratePerWork`, opsional,
+  diatur Founder di Pengaturan › Pengguna). Desain Rekap Gaji (MH-16/FH-15)
+  memakai satu tarif per freelancer. Perbarui deskripsi UC-19: "karya selesai
+  × tarif per karya freelancer".
 
 ### ProyekCabang
 - `namaKlien` dan `lokasi` dimodelkan sebagai kelas `Klien` dan `Cabang`
@@ -116,10 +117,11 @@ TEMPLATE, PHOTO, FOOTAGE}`, `KategoriBantuan {TIME, MATERIAL, BRIEF_UNCLEAR, OTH
 - `LaporanProgress` dihitung saat diminta (tidak disimpan); tambahkan atribut
   turunan: tepatWaktu, terlambat, postingTerlambat, rataRataRevisi,
   perJenisKonten, perCabang.
-- `RekapKinerja` → `PayrollRecap` (periodeMulai, periodeSelesai, total,
-  catatan) dengan item per freelancer (`PayrollRecapItem`: jumlahKarya,
-  rincian per jenis, honorDasar, penyesuaian + catatan, total, tepatWaktu,
-  rataRataRevisi).
+- `RekapKinerja` → `PayrollRecap` (periode bulanan `YYYY-MM` unik, total,
+  disusun oleh, waktu simpan) dengan item per freelancer (`PayrollRecapItem`:
+  jumlahKarya, tepatWaktu, rataRataRevisi, tarif, honorDasar, penyesuaian +
+  catatan, total). Rekap disimpan oleh Manajemen dan bersifat final; Founder
+  hanya melihat dan mengunduh.
 
 ### Kelas baru lain
 - `KomentarTugas` (Figma FH-04b): isi, penulis, waktu; Tugas 1..1 → 0..*.
@@ -158,5 +160,6 @@ TEMPLATE, PHOTO, FOOTAGE}`, `KategoriBantuan {TIME, MATERIAL, BRIEF_UNCLEAR, OTH
 - **UC-14:** approve juga menutup draf lain yang menunggu (SUPERSEDED).
 - **UC-15:** `Revisi` terhubung ke `Submission`; > 4 revisi membuat eskalasi
   Revisi berlebih dan notifikasi `REVISION_ESCALATION` ke Founder.
-- **UC-19 / SD-05:** tarif per jenis karya (`TarifHonor`), penyesuaian wajib
-  bercatatan, peringatan bila tarif belum diatur.
+- **UC-19 / SD-05:** tarif per karya freelancer, penyesuaian (bonus/potongan)
+  wajib bercatatan oleh Manajemen, peringatan bila tarif belum diatur
+  (Simpan nonaktif), satu rekap final per bulan, unduh setelah disimpan.

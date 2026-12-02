@@ -36,7 +36,8 @@ export const DEADLINE_TONE: Record<DeadlineState, Tone> = {
   NONE: 'neutral',
 }
 
-export const SPECIALIZATION_LABEL = { WRITER: 'Writer', DESIGNER: 'Designer', EDITOR: 'Editor' } as const
+// Labels as used in the Rekap Gaji design (MH-16).
+export const SPECIALIZATION_LABEL = { WRITER: 'Scriptwriter', DESIGNER: 'Desainer Grafis', EDITOR: 'Video Editor' } as const
 export const ROLE_LABEL = { FOUNDER: 'Founder', MANAGEMENT: 'Manajer', FREELANCER: 'Freelancer' } as const
 
 export const HELP_CATEGORY_LABEL = {
@@ -76,7 +77,7 @@ export function timeAgo(v: string | Date) {
 }
 
 export const rupiah = (n: number) =>
-  new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n)
+  new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n).replace(/\s/g, '')
 
 /** Extracts the backend's Indonesian error message. */
 export function errorMessage(err: unknown, fallback = 'Terjadi kesalahan. Coba lagi.'): string {
@@ -99,4 +100,24 @@ export function toDateInput(d: Date) {
 
 export function dueWithinDays(deadline: string | null, days: number) {
   return !!deadline && new Date(deadline).getTime() - Date.now() < days * 86400000
+}
+
+/** "+Rp100.000" / "−Rp50.000" / "—" */
+export function signedRupiah(n: number) {
+  if (!n) return '—'
+  return `${n > 0 ? '+' : '−'}${rupiah(Math.abs(n))}`
+}
+
+export function monthLabel(period: string) {
+  const [y, m] = period.split('-').map(Number)
+  return new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric' }).format(new Date(y, m - 1, 1))
+}
+
+export function currentPeriod(now = new Date()) {
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+}
+
+/** The current month and the 11 before it, newest first. */
+export function recentPeriods(now = new Date()) {
+  return Array.from({ length: 12 }, (_, i) => currentPeriod(new Date(now.getFullYear(), now.getMonth() - i, 1)))
 }
