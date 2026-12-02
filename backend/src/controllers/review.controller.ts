@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express'
 import prisma from '../config/prisma'
+import { handler } from '../lib/http'
 import { SubmissionStatus } from '@prisma/client'
 import { completeApprovedTask, requestRevision } from '../domain/review'
 
@@ -399,3 +400,66 @@ export async function rejectSubmission(req: Request, res: Response) {
     })
   }
 }
+
+/**
+ * GET /api/reviews/queue — FH-11 Antrean Review: pending drafts with version
+ * number, recent decisions, and the three counters.
+ */
+export const getReviewQueue = handler('mengambil antrean review', async (_req, res) => {
+  const now = new Date()
+  const weekStart = new Date(now)
+  weekStart.setDate(now.getDate() - ((now.getDay() + 6) % 7))
+  weekStart.setHours(0, 0, 0, 0)
+
+  const taskSelect = {
+    id: true,
+    title: true,
+    status: true,
+    revisionCount: true,
+    project: { select: { name: true, branch: { select: { name: true } } } },
+  } as const
+  const [pending, recent, inRevision, approvedThisWeek] = await Promise.all([
+    prisma.submission.findMany({
+      where: { status: 'PENDING' },
+      orderBy: { submittedAt: 'asc' },
+      take: 100,
+      select: {
+        id: true,
+        submittedAt: true,
+        taskId: true,
+        submittedBy: { select: { id: true, name: true } },
+        task: { select: { ...taskSelect, _count: { select: { submissions: true } } } },
+      },
+    }),
+    prisma.submission.findMany({
+      where: { status: { in: ['APPROVED', 'REJECTED'] }, reviewedAt: { not: null } },
+      orderBy: { reviewedAt: 'desc' },
+      take: 10,
+      select: {
+        id: true,
+        status: true,
+        reviewedAt: true,
+        taskId: true,
+        submittedBy: { select: { id: true, name: true } },
+        reviewedBy: { select: { id: true, name: true } },
+        task: { select: taskSelect },
+      },
+    }),
+    prisma.task.count({ where: { status: 'REVISION' } }),
+    prisma.submission.count({ where: { status: 'APPROVED', reviewedAt: { gte: weekStart } } }),
+  ])
+
+  // Version = position of the draft among the task's drafts (v1, v2, ...).
+  const versions = await Promise.all(
+    pending.map((p) => prisma.submission.count({ where: { taskId: p.taskId, submittedAt: { lte: p.submittedAt } } })),
+  )
+
+  res.json({
+    success: true,
+    data: {
+      stats: { pending: pending.length, inRevision, approvedThisWeek },
+      pending: pending.map((p, i) => ({ ...p, version: versions[i] })),
+      recent,
+    },
+  })
+})

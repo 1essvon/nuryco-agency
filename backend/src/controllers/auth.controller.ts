@@ -122,8 +122,12 @@ export async function updateProfile(req: Request, res: Response) {
   try {
     const user = await prisma.user.update({
       where: { id: req.authUserId },
-      data: { name: validation.data.name },
+      data: {
+        name: validation.data.name,
+        ...(validation.data.phone !== undefined && { phone: validation.data.phone || null }),
+      },
       select: {
+        phone: true,
         id: true,
         name: true,
         email: true,

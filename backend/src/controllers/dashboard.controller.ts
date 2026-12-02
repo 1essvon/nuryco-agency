@@ -37,6 +37,7 @@ export async function getDashboardSummary(
               name: true,
             },
           },
+          branch: { select: { name: true } },
           tasks: {
             select: {
               id: true,
@@ -50,6 +51,10 @@ export async function getDashboardSummary(
                 select: {
                   id: true,
                 },
+              },
+              assignments: {
+                where: { status: 'ACTIVE', user: { role: 'FREELANCER' } },
+                select: { user: { select: { id: true, name: true } } },
               },
             },
           },
@@ -129,9 +134,14 @@ export async function getDashboardSummary(
 
       const isAtRisk = hasOverdueTask || hasOpenHelpRequest
 
+      const freelancers = new Map<string, { id: string; name: string }>()
+      for (const task of project.tasks) for (const a of task.assignments) freelancers.set(a.user.id, a.user)
+
       return {
         id: project.id,
         name: project.name,
+        branch: project.branch?.name ?? null,
+        freelancers: [...freelancers.values()],
         client: project.client.name,
         status: project.status,
         progress,

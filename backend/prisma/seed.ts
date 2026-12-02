@@ -271,7 +271,7 @@ const submissions = [
     submittedById: tasks[2].freelancerId,
     status: 'PENDING',
     notes: 'Draf awal siap untuk ditinjau.',
-    fileUrl: 'https://example.com/demo-assets/key-visual-draft',
+    fileUrl: 'https://drive.google.com/demo-assets/key-visual-draft',
   },
   {
     id: '40000000-0000-4000-8000-000000000002',
@@ -279,7 +279,7 @@ const submissions = [
     submittedById: tasks[4].freelancerId,
     status: 'REJECTED',
     notes: 'Versi pertama materi promosi.',
-    fileUrl: 'https://example.com/demo-assets/weekend-promo-v1',
+    fileUrl: 'https://drive.google.com/demo-assets/weekend-promo-v1',
   },
   {
     id: '40000000-0000-4000-8000-000000000003',
@@ -287,7 +287,7 @@ const submissions = [
     submittedById: tasks[6].freelancerId,
     status: 'APPROVED',
     notes: 'Infografik final.',
-    fileUrl: 'https://example.com/demo-assets/healthy-habits-final',
+    fileUrl: 'https://drive.google.com/demo-assets/healthy-habits-final',
   },
   {
     id: '40000000-0000-4000-8000-000000000004',
@@ -295,7 +295,7 @@ const submissions = [
     submittedById: tasks[7].freelancerId,
     status: 'APPROVED',
     notes: 'Video final telah disetujui.',
-    fileUrl: 'https://example.com/demo-assets/product-intro-final',
+    fileUrl: 'https://drive.google.com/demo-assets/product-intro-final',
   },
   {
     id: '40000000-0000-4000-8000-000000000005',
@@ -303,7 +303,7 @@ const submissions = [
     submittedById: tasks[8].freelancerId,
     status: 'APPROVED',
     notes: 'Laporan final.',
-    fileUrl: 'https://example.com/demo-assets/campaign-report-final',
+    fileUrl: 'https://drive.google.com/demo-assets/campaign-report-final',
   },
   {
     id: '40000000-0000-4000-8000-000000000006',
@@ -311,7 +311,7 @@ const submissions = [
     submittedById: tasks[10].freelancerId,
     status: 'PENDING',
     notes: 'Dua opsi banner siap ditinjau.',
-    fileUrl: 'https://example.com/demo-assets/launch-banner-draft',
+    fileUrl: 'https://drive.google.com/demo-assets/launch-banner-draft',
   },
 ] as const
 
@@ -473,7 +473,7 @@ async function seedDemoData(): Promise<void> {
       await prisma.brief.upsert({
         where: { id: brief.id },
         update: brief,
-        create: { id: brief.id, ...brief },
+        create: { ...brief },
       })
     }
 
@@ -521,7 +521,7 @@ async function seedDemoData(): Promise<void> {
       await prisma.submission.upsert({
         where: { id: submission.id },
         update: submission,
-        create: { id: submission.id, ...submission },
+        create: { ...submission },
       })
     }
 
@@ -529,7 +529,64 @@ async function seedDemoData(): Promise<void> {
       await prisma.revision.upsert({
         where: { id: revision.id },
         update: revision,
-        create: { id: revision.id, ...revision },
+        create: { ...revision },
+      })
+    }
+
+    // ---- UML / Figma alignment fields (UC-01..UC-19) -------------------------
+    const freelancerProfile: Record<string, { specialization: 'WRITER' | 'DESIGNER' | 'EDITOR'; ratePerWork: number; phone: string }> = {
+      [users[3].id]: { specialization: 'DESIGNER', ratePerWork: 60000, phone: '0812 0000 0004' },
+      [users[4].id]: { specialization: 'WRITER', ratePerWork: 40000, phone: '0812 0000 0005' },
+      [users[5].id]: { specialization: 'EDITOR', ratePerWork: 150000, phone: '0812 0000 0006' },
+      [users[6].id]: { specialization: 'DESIGNER', ratePerWork: 60000, phone: '0812 0000 0007' },
+    }
+    for (const [id, profile] of Object.entries(freelancerProfile)) {
+      await prisma.user.update({ where: { id }, data: profile })
+    }
+
+    const contentTypeFor = (title: string) =>
+      /video|reels/i.test(title) ? 'VIDEO' : /foto|photo/i.test(title) ? 'PHOTO' : /laporan|copy|caption|naskah|script/i.test(title) ? 'SCRIPT' : 'DESIGN'
+    const formatFor = (type: string) => ({ VIDEO: 'Reels', PHOTO: 'Feed', SCRIPT: 'Caption', DESIGN: 'Carousel' })[type]
+    for (const [index, task] of tasks.entries()) {
+      const brief = briefs.find((b) => b.projectId === task.projectId)
+      const type = contentTypeFor(task.title)
+      const deadline = dateOffset(task.deadlineDaysFromNow)
+      await prisma.task.update({
+        where: { id: task.id },
+        data: {
+          briefId: brief?.id ?? null,
+          contentType: type,
+          format: formatFor(type),
+          platform: index % 2 === 0 ? 'Instagram' : 'TikTok',
+          scheduledPostAt: new Date(deadline.getTime() + 3 * 24 * 60 * 60 * 1000),
+          postedAt: task.status === 'COMPLETED' ? new Date(deadline.getTime() + 3 * 24 * 60 * 60 * 1000) : null,
+          revisionCount: revisions.filter((r) => submissions.find((sub) => sub.id === r.submissionId)?.taskId === task.id).length,
+          statusUpdatedAt: new Date(),
+        },
+      })
+    }
+
+    // Approved drafts need a reviewer and review time (UC-14, UC-19).
+    for (const submission of submissions.filter((sub) => sub.status === 'APPROVED')) {
+      const task = tasks.find((t) => t.id === submission.taskId)!
+      await prisma.submission.update({
+        where: { id: submission.id },
+        data: { reviewedById: task.managerId, reviewedAt: dateOffset(task.deadlineDaysFromNow - 1) },
+      })
+    }
+
+    await prisma.systemSetting.upsert({ where: { id: 1 }, update: {}, create: { id: 1 } })
+
+    const demoAssets = [
+      { id: '70000000-0000-4000-8000-000000000001', name: 'Panduan Brand Nuryco', fileUrl: 'https://drive.google.com/demo-assets/brand-nuryco', category: 'BRAND' as const },
+      { id: '70000000-0000-4000-8000-000000000002', name: 'Template Caption', fileUrl: 'https://docs.google.com/demo-assets/template-caption', category: 'TEMPLATE' as const },
+      { id: '70000000-0000-4000-8000-000000000003', name: 'Referensi Reels', fileUrl: 'https://drive.google.com/demo-assets/referensi-reels', category: 'REFERENCE' as const },
+    ]
+    for (const asset of demoAssets) {
+      await prisma.asset.upsert({
+        where: { id: asset.id },
+        update: asset,
+        create: { ...asset, uploadedById: users[0].id },
       })
     }
 

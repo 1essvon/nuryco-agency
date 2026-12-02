@@ -2,6 +2,8 @@ import prisma from '../config/prisma'
 import { HttpError } from '../lib/http'
 import { cancelReminders, rescheduleReminders } from './deadline-scheduler'
 import { notifyUsers } from './notify'
+import { getSettings } from './settings'
+import { taskFlags } from './task-flags'
 
 /**
  * UC-12 Takeover: hand a task from its freelancer(s) to a Manager or the
@@ -13,6 +15,8 @@ export async function performTakeover(params: {
   actorId: string
   newOwnerId: string
   reason: string
+  /** UC-12 pre-condition: task is at risk or needs help. Off for account deactivation (UC-02). */
+  requireTrouble?: boolean
 }) {
   const reason = params.reason.trim()
   if (!reason) throw new HttpError(400, 'Alasan pengalihan wajib diisi')
@@ -25,6 +29,12 @@ export async function performTakeover(params: {
           id: true,
           title: true,
           status: true,
+          deadline: true,
+          statusUpdatedAt: true,
+          atRiskAt: true,
+          takenOverAt: true,
+          revisionCount: true,
+          helpRequests: { where: { status: 'OPEN' }, select: { status: true } },
           assignments: { where: { status: 'ACTIVE' }, select: { id: true, userId: true } },
         },
       }),
@@ -38,6 +48,12 @@ export async function performTakeover(params: {
     if (task.status === 'COMPLETED') throw new HttpError(409, 'Tugas yang sudah selesai tidak dapat dialihkan')
     if (!newOwner || !newOwner.isActive || newOwner.role === 'FREELANCER') {
       throw new HttpError(400, 'Penanggung jawab baru harus Manajer atau Founder yang aktif')
+    }
+    if (params.requireTrouble) {
+      const flags = taskFlags(task, await getSettings(tx))
+      if (!(flags.isAtRisk || flags.helpOpen || flags.noUpdate || flags.revisionExcess)) {
+        throw new HttpError(409, 'Takeover hanya untuk tugas yang berisiko telat atau butuh bantuan', { code: 'NOT_IN_TROUBLE' })
+      }
     }
 
     const fromUserIds = task.assignments.map((a) => a.userId).filter((id) => id !== newOwner.id)

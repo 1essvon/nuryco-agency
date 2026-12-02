@@ -13,6 +13,7 @@ export interface TaskProject {
   id: string
   name: string
   status?: string
+  branch?: { id: string; name: string } | null
   client?: {
     id: string
     name: string
@@ -47,6 +48,14 @@ export interface Task {
   status: TaskStatus
   priority: TaskPriority
   deadline: string | null
+  contentType: 'SCRIPT' | 'DESIGN' | 'VIDEO' | 'PHOTO' | null
+  platform: string | null
+  format: string | null
+  scheduledPostAt: string | null
+  briefId: string | null
+  brief?: { id: string; title: string } | null
+  revisionCount: number
+  takenOverAt: string | null
   projectId: string
   createdById: string
   createdAt: string
@@ -69,6 +78,11 @@ export interface CreateTaskInput {
   freelancerIds: string[]
   priority: TaskPriority
   deadline?: string | null
+  contentType?: 'SCRIPT' | 'DESIGN' | 'VIDEO' | 'PHOTO' | null
+  platform?: string | null
+  format?: string | null
+  scheduledPostAt?: string | null
+  briefId?: string | null
 }
 
 export interface UpdateTaskInput {
@@ -79,6 +93,11 @@ export interface UpdateTaskInput {
   status?: TaskStatus
   priority?: TaskPriority
   deadline?: string | null
+  contentType?: 'SCRIPT' | 'DESIGN' | 'VIDEO' | 'PHOTO' | null
+  platform?: string | null
+  format?: string | null
+  scheduledPostAt?: string | null
+  briefId?: string | null
 }
 
 export interface TaskPagination {
@@ -110,6 +129,7 @@ export interface GetTasksParams {
   search?: string
   status?: TaskStatus | ''
   priority?: TaskPriority | ''
+  projectId?: string
 }
 
 interface TaskResponse {

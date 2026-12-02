@@ -55,9 +55,16 @@ ADD COLUMN     "specialization" "Specialization";
 ALTER TABLE "projects" ADD COLUMN     "archivedAt" TIMESTAMP(3);
 
 -- AlterTable
+ALTER TABLE "briefs" ADD COLUMN     "plannerColumns" JSONB,
+ALTER COLUMN "content" SET DEFAULT '';
+
+-- AlterTable
 ALTER TABLE "tasks" ADD COLUMN     "atRiskAt" TIMESTAMP(3),
 ADD COLUMN     "briefId" UUID,
 ADD COLUMN     "contentType" "ContentType",
+ADD COLUMN     "format" TEXT,
+ADD COLUMN     "plannerValues" JSONB,
+ADD COLUMN     "platform" TEXT,
 ADD COLUMN     "postedAt" TIMESTAMP(3),
 ADD COLUMN     "revisionCount" INTEGER NOT NULL DEFAULT 0,
 ADD COLUMN     "scheduledPostAt" TIMESTAMP(3),

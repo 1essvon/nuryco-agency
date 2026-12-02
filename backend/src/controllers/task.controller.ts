@@ -39,6 +39,11 @@ export async function getTasks(req: Request, res: Response) {
     const search = String(req.query.search ?? '').trim()
     const status = String(req.query.status ?? '').trim()
     const priority = String(req.query.priority ?? '').trim()
+    const projectId = String(req.query.projectId ?? '').trim()
+
+    if (projectId && !UUID_RE.test(projectId)) {
+      return res.status(400).json({ success: false, message: 'ID proyek tidak valid' })
+    }
 
     if (status && !taskStatuses.includes(status)) {
       return res.status(400).json({
@@ -55,6 +60,7 @@ export async function getTasks(req: Request, res: Response) {
     }
 
     const where = {
+      ...(projectId ? { projectId } : {}),
       ...(status ? { status: status as TaskStatus } : {}),
       ...(priority ? { priority: priority as TaskPriority } : {}),
       ...(search
@@ -92,8 +98,10 @@ export async function getTasks(req: Request, res: Response) {
                   name: true,
                 },
               },
+              branch: { select: { id: true, name: true } },
             },
           },
+          brief: { select: { id: true, title: true } },
           createdBy: {
             select: {
               id: true,
@@ -178,6 +186,8 @@ const taskInputSchema = z.object({
   freelancerIds: z.array(z.string().regex(UUID_RE, 'ID freelancer tidak valid')).max(50).default([]),
   priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT'], { message: 'Prioritas task tidak valid' }).default('MEDIUM'),
   contentType: z.enum(['SCRIPT', 'DESIGN', 'VIDEO', 'PHOTO'], { message: 'Jenis konten tidak valid' }).nullish(),
+  platform: z.string().trim().max(60).nullish(),
+  format: z.string().trim().max(60).nullish(),
   deadline: z.string().max(100).nullish(),
   scheduledPostAt: z.string().max(100).nullish(),
   status: z.enum(['TODO', 'IN_PROGRESS', 'REVIEW', 'REVISION', 'COMPLETED'], { message: 'Status task tidak valid' }).optional(),
@@ -253,6 +263,12 @@ const taskDetailInclude = {
     orderBy: { createdAt: 'asc' as const },
     include: { author: { select: { id: true, name: true, role: true } } },
   },
+  // UC-10: notifications sent about this task show up in its history.
+  notifications: {
+    orderBy: { createdAt: 'desc' as const },
+    take: 50,
+    select: { id: true, type: true, title: true, createdAt: true, user: { select: { id: true, name: true } } },
+  },
 } satisfies Prisma.TaskInclude
 
 /** GET /api/tasks/:id — Detail Tugas (FH-04) with comments, history and takeover log. */
@@ -299,6 +315,8 @@ export const createTask = handler('membuat task', async (req, res) => {
         createdById: me.id,
         priority: input.priority,
         contentType: input.contentType ?? null,
+        platform: input.platform || null,
+        format: input.format || null,
         deadline: deadline ?? null,
         scheduledPostAt: scheduledPostAt ?? null,
         assignments: { create: freelancerIds.map((userId) => ({ userId, status: 'ACTIVE' as const })) },
@@ -397,6 +415,8 @@ export const updateTask = handler('memperbarui task', async (req, res) => {
         ...(input.briefId !== undefined && { briefId: input.briefId }),
         ...(input.priority !== undefined && req.body?.priority !== undefined && { priority: input.priority }),
         ...(input.contentType !== undefined && { contentType: input.contentType }),
+        ...(input.platform !== undefined && { platform: input.platform || null }),
+        ...(input.format !== undefined && { format: input.format || null }),
         ...(deadline !== undefined && { deadline }),
         ...(scheduledPostAt !== undefined && { scheduledPostAt }),
       },
@@ -436,7 +456,13 @@ export const takeoverTask = handler('mengalihkan task', async (req, res) => {
   const me = currentUser(req)
   const id = uuidParam(req, 'id', 'ID task')
   const input = parseBody(takeoverSchema, req.body)
-  const takeover = await performTakeover({ taskId: id, actorId: me.id, newOwnerId: input.newOwnerId, reason: input.reason })
+  const takeover = await performTakeover({
+    taskId: id,
+    actorId: me.id,
+    newOwnerId: input.newOwnerId,
+    reason: input.reason,
+    requireTrouble: true,
+  })
   res.json({ success: true, message: 'Tugas berhasil dialihkan', data: takeover })
 })
 

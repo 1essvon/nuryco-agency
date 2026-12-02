@@ -267,11 +267,12 @@ test('UC-12: takeover only to an active Manager/Founder, with reason, log and no
   mockAuthUsers(m, prisma)
   const effects: string[] = []
   let newOwner: any = { id: ids.freelancer2, role: 'FREELANCER', isActive: true, name: 'Budi' }
+  let helpOpen = false
   mockTx({
     task: {
       findUnique: async (a: any) =>
         a.select?.assignments?.select?.id
-          ? { id: ids.task, title: 'Reels', status: 'IN_PROGRESS', assignments: [{ id: 'x', userId: ids.freelancer }] }
+          ? { id: ids.task, title: 'Reels', status: 'IN_PROGRESS', deadline: null, statusUpdatedAt: new Date(), atRiskAt: null, takenOverAt: null, revisionCount: 0, helpRequests: helpOpen ? [{ status: 'OPEN' }] : [], assignments: [{ id: 'x', userId: ids.freelancer }] }
           : { status: 'IN_PROGRESS', deadline: null, assignments: [] },
       update: async (a: any) => effects.push(a.data.takenOverAt ? 'takenOver' : 'update'),
     },
@@ -291,6 +292,11 @@ test('UC-12: takeover only to an active Manager/Founder, with reason, log and no
   assert.equal(toFreelancer.status, 400)
 
   newOwner = { id: ids.manager, role: 'MANAGEMENT', isActive: true, name: 'Manajer' }
+  // UC-12 pre-condition: only tasks at risk / needing help can be taken over.
+  const notInTrouble = await call(server.url, 'POST', `/api/tasks/${ids.task}/takeover`, 'FOUNDER', { newOwnerId: ids.manager, reason: 'Sakit', confirm: true })
+  assert.equal(notInTrouble.status, 409)
+  assert.equal(notInTrouble.body.code, 'NOT_IN_TROUBLE')
+  helpOpen = true
   const ok = await call(server.url, 'POST', `/api/tasks/${ids.task}/takeover`, 'FOUNDER', { newOwnerId: ids.manager, reason: 'Sakit', confirm: true })
   assert.equal(ok.status, 200)
   assert.ok(effects.includes('assignment:TAKEN_OVER'))

@@ -19,7 +19,6 @@ const DashboardPage = lazy(() => import('@/pages/founder/DashboardPage'))
 const ContentPage = lazy(() => import('@/pages/founder/ContentPage'))
 const ProjectPage = lazy(() => import('@/pages/founder/ProjectPage'))
 const ClientPage = lazy(() => import('@/pages/founder/ClientPage'))
-const FreelancerPage = lazy(() => import('@/pages/founder/FreelancerPage'))
 const TaskPage = lazy(() => import('@/pages/founder/TaskPage'))
 const ReviewPage = lazy(() => import('@/pages/founder/ReviewPage'))
 const KanbanPage = lazy(() => import('@/pages/staff/KanbanPage'))
@@ -96,6 +95,7 @@ function LoginPlaceholder() {
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [rememberMe, setRememberMe] = useState(false)
+  const [showForgot, setShowForgot] = useState(false)
   const [error, setError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
 
@@ -132,10 +132,19 @@ function LoginPlaceholder() {
         { replace: true },
       )
     } catch (err: unknown) {
+      const serverMessage = axios.isAxiosError(err)
+        ? (err.response?.data as { message?: string } | undefined)?.message
+        : undefined
       if (axios.isAxiosError(err) && err.response?.status === 401) {
         setError(
           'Email atau kata sandi tidak sesuai. Periksa kembali data Anda.',
         )
+      } else if (
+        axios.isAxiosError(err) &&
+        (err.response?.status === 429 || err.response?.status === 403)
+      ) {
+        // UC-01: account locked after 5 failures, or account inactive.
+        setError(serverMessage ?? 'Akun tidak dapat masuk saat ini. Hubungi Founder.')
       } else if (axios.isAxiosError(err) && !err.response) {
         setError(
           'Tidak dapat terhubung ke server. Periksa koneksi Anda dan coba kembali.',
@@ -287,10 +296,22 @@ function LoginPlaceholder() {
                   </span>
                 </label>
 
-                <span className="text-sm font-semibold text-[#94A3B8]" aria-disabled="true">
+                <button
+                  type="button"
+                  onClick={() => setShowForgot((v) => !v)}
+                  aria-expanded={showForgot}
+                  className="text-sm font-semibold text-[#6C2BDA] hover:underline"
+                >
                   Lupa kata sandi?
-                </span>
+                </button>
               </div>
+
+              {showForgot && (
+                <p role="status" className="mt-4 rounded-xl bg-[#F3EEFD] px-4 py-3 text-xs font-medium leading-[18px] text-[#4C1D95]">
+                  Hubungi Founder untuk mengatur ulang kata sandi. Founder dapat membuat kata
+                  sandi sementara dari menu Pengaturan › Pengguna.
+                </p>
+              )}
 
               {/* Error Message */}
               {error && (
@@ -395,7 +416,8 @@ function AppRoutes() {
         <Route element={<DashboardLayout />}>
           <Route path="/users" element={<UsersPage />} />
           <Route path="/rules" element={<RulesPage />} />
-          <Route path="/freelancers" element={<FreelancerPage />} />
+          {/* Legacy freelancer management is replaced by Pengguna (UC-02). */}
+          <Route path="/freelancers" element={<Navigate to="/users" replace />} />
         </Route>
       </Route>
 

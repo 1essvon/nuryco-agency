@@ -239,3 +239,33 @@ export const listStaff = handler('mengambil data staf', async (_req, res) => {
   })
   res.json({ success: true, data })
 })
+
+const resetSchema = z.object({
+  password: z
+    .string()
+    .min(8, 'Password minimal 8 karakter')
+    .refine((v) => Buffer.byteLength(v, 'utf8') <= 72, 'Password terlalu panjang'),
+})
+
+/**
+ * POST /api/users/:id/reset-password — "Lupa kata sandi?" (FH-01) is handled
+ * by the Founder: sets a temporary password, ends sessions, lifts a lockout.
+ */
+export const resetUserPassword = handler('mengatur ulang kata sandi', async (req, res) => {
+  const me = currentUser(req)
+  const id = uuidParam(req, 'id', 'ID pengguna')
+  const { password } = parseBody(resetSchema, req.body)
+  if (id === me.id) throw new HttpError(400, 'Gunakan menu Profil untuk mengganti kata sandi Anda')
+  const target = await prisma.user.findUnique({ where: { id }, select: { id: true } })
+  if (!target) throw new HttpError(404, 'Pengguna tidak ditemukan')
+  await prisma.user.update({
+    where: { id },
+    data: {
+      password: await bcrypt.hash(password, 10),
+      tokenVersion: { increment: 1 },
+      failedLoginAttempts: 0,
+      lockedUntil: null,
+    },
+  })
+  res.json({ success: true, message: 'Kata sandi sementara disimpan. Sampaikan ke pengguna secara pribadi.' })
+})
