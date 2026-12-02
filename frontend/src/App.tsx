@@ -16,14 +16,28 @@ import loginPanel from '@/assets/login-panel.png'
 import nurycoLogo from '@/assets/nuryco-logo.png'
 
 const DashboardPage = lazy(() => import('@/pages/founder/DashboardPage'))
-const MonitoringPage = lazy(() => import('@/pages/founder/MonitoringPage'))
 const ContentPage = lazy(() => import('@/pages/founder/ContentPage'))
 const ProjectPage = lazy(() => import('@/pages/founder/ProjectPage'))
 const ClientPage = lazy(() => import('@/pages/founder/ClientPage'))
 const FreelancerPage = lazy(() => import('@/pages/founder/FreelancerPage'))
 const TaskPage = lazy(() => import('@/pages/founder/TaskPage'))
 const ReviewPage = lazy(() => import('@/pages/founder/ReviewPage'))
-const FreelancerTaskPage = lazy(() => import('@/pages/freelancer/FreelancerTaskPage'))
+const KanbanPage = lazy(() => import('@/pages/staff/KanbanPage'))
+const TaskDetailPage = lazy(() => import('@/pages/staff/TaskDetailPage'))
+const EscalationsPage = lazy(() => import('@/pages/staff/EscalationsPage'))
+const ReportsPage = lazy(() => import('@/pages/staff/ReportsPage'))
+const PayrollPage = lazy(() => import('@/pages/staff/PayrollPage'))
+const UsersPage = lazy(() => import('@/pages/founder/UsersPage'))
+const RulesPage = lazy(() => import('@/pages/founder/RulesPage'))
+const CalendarPage = lazy(() => import('@/pages/shared/CalendarPage'))
+const NotificationsPage = lazy(() => import('@/pages/shared/NotificationsPage'))
+const AssetsPage = lazy(() => import('@/pages/shared/AssetsPage'))
+const MyTasksPage = lazy(() => import('@/pages/freelancer/MyTasksPage'))
+const ProductionTaskPage = lazy(() => import('@/pages/freelancer/ProductionTaskPage'))
+const UploadDraftPage = lazy(() => import('@/pages/freelancer/UploadDraftPage'))
+const MyBriefsPage = lazy(() => import('@/pages/freelancer/MyBriefsPage'))
+const MyReportPage = lazy(() => import('@/pages/freelancer/MyReportPage'))
+const HistoryPage = lazy(() => import('@/pages/freelancer/HistoryPage'))
 const SettingsPage = lazy(() => import('@/pages/SettingsPage'))
 
 function HomeRedirect() {
@@ -358,13 +372,28 @@ function AppRoutes() {
       <Route element={<ProtectedRoute allowedRoles={['FOUNDER', 'MANAGEMENT']} />}>
         <Route element={<DashboardLayout />}>
           <Route path="/dashboard" element={<DashboardPage />} />
-          <Route path="/monitoring" element={<MonitoringPage />} />
+          <Route path="/monitoring" element={<KanbanPage />} />
+          <Route path="/calendar" element={<CalendarPage />} />
+          <Route path="/notifications" element={<NotificationsPage />} />
           <Route path="/content" element={<ContentPage />} />
           <Route path="/projects" element={<ProjectPage />} />
           <Route path="/clients" element={<ClientPage />} />
-          <Route path="/freelancers" element={<FreelancerPage />} />
           <Route path="/tasks" element={<TaskPage />} />
+          <Route path="/tasks/:id" element={<TaskDetailPage />} />
           <Route path="/reviews" element={<ReviewPage />} />
+          <Route path="/escalations" element={<EscalationsPage />} />
+          <Route path="/reports" element={<ReportsPage />} />
+          <Route path="/payroll" element={<PayrollPage />} />
+          <Route path="/assets" element={<AssetsPage />} />
+        </Route>
+      </Route>
+
+      {/* UC-02 and FH-16: Founder only. */}
+      <Route element={<ProtectedRoute allowedRoles={['FOUNDER']} />}>
+        <Route element={<DashboardLayout />}>
+          <Route path="/users" element={<UsersPage />} />
+          <Route path="/rules" element={<RulesPage />} />
+          <Route path="/freelancers" element={<FreelancerPage />} />
         </Route>
       </Route>
 
@@ -376,7 +405,15 @@ function AppRoutes() {
 
       <Route element={<ProtectedRoute allowedRoles={['FREELANCER']} />}>
         <Route element={<DashboardLayout />}>
-          <Route path="/freelancer/tasks" element={<FreelancerTaskPage />} />
+          <Route path="/freelancer/tasks" element={<MyTasksPage />} />
+          <Route path="/freelancer/tasks/:id" element={<ProductionTaskPage />} />
+          <Route path="/freelancer/tasks/:id/upload" element={<UploadDraftPage />} />
+          <Route path="/freelancer/calendar" element={<CalendarPage />} />
+          <Route path="/freelancer/notifications" element={<NotificationsPage />} />
+          <Route path="/freelancer/briefs" element={<MyBriefsPage />} />
+          <Route path="/freelancer/assets" element={<AssetsPage />} />
+          <Route path="/freelancer/report" element={<MyReportPage />} />
+          <Route path="/freelancer/history" element={<HistoryPage />} />
         </Route>
       </Route>
 

@@ -19,6 +19,7 @@ import taskRoutes from './routes/task.routes'
 import reviewRoutes from './routes/review.routes'
 import freelancerPortalRoutes from './routes/freelancer-portal.routes'
 import userRoutes from './routes/user.routes'
+import staffRoutes from './routes/staff.routes'
 import settingsRoutes from './routes/settings.routes'
 import notificationRoutes from './routes/notification.routes'
 import escalationRoutes from './routes/escalation.routes'
@@ -79,6 +80,7 @@ export function createApp(config: AppSecurityConfig): express.Express {
   app.use('/api/reviews', reviewRoutes)
   app.use('/api/freelancer-portal', freelancerPortalRoutes)
   app.use('/api/users', userRoutes)
+  app.use('/api/staff', staffRoutes)
   app.use('/api/settings', settingsRoutes)
   app.use('/api/notifications', notificationRoutes)
   app.use('/api/escalations', escalationRoutes)

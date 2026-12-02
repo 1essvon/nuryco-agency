@@ -12,7 +12,7 @@ export interface FreelancerPortalRevision {
 
 export interface FreelancerPortalSubmission {
   id: string
-  status: 'PENDING' | 'APPROVED' | 'REJECTED'
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'SUPERSEDED'
   fileUrl: string
   notes: string | null
   submittedAt: string
@@ -27,6 +27,12 @@ export interface FreelancerPortalTask {
   priority: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT'
   deadline: string | null
   createdAt: string
+  contentType: 'SCRIPT' | 'DESIGN' | 'VIDEO' | 'PHOTO' | null
+  scheduledPostAt: string | null
+  revisionCount: number
+  takenOverAt: string | null
+  brief: { id: string; title: string; content: string } | null
+  helpRequests: Array<{ id: string; category: string; message: string; status: string; createdAt: string }>
   project: {
     id: string
     name: string
@@ -34,6 +40,7 @@ export interface FreelancerPortalTask {
       id: string
       name: string
     }
+    branch: { id: string; name: string } | null
   }
   assignments: {
     assignedAt: string

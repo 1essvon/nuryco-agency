@@ -22,6 +22,7 @@ export interface DashboardProject {
 }
 
 export interface DashboardData {
+  taskSummary: import('./workflow.service').DashboardTaskSummary
   summary: DashboardSummary
   projects: DashboardProject[]
   atRiskProjects: DashboardProject[]

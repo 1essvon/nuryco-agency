@@ -33,6 +33,7 @@ export function classify(task: ReportTask, now = new Date()) {
 export function summarize(tasks: ReportTask[], now = new Date()) {
   const summary = { total: tasks.length, completed: 0, onTime: 0, late: 0, inProgress: 0, postLate: 0, avgRevisions: 0 }
   const byContentType: Record<string, { total: number; completed: number; late: number }> = {}
+  const branchAcc: Record<string, { total: number; completed: number; late: number; onTime: number; revisions: number }> = {}
   let revisions = 0
   const rows = tasks.map((t) => {
     const c = classify(t, now)
@@ -47,8 +48,28 @@ export function summarize(tasks: ReportTask[], now = new Date()) {
     byContentType[key].total++
     if (c.completed) byContentType[key].completed++
     if (c.late) byContentType[key].late++
+    const b = t.branchName ?? 'Tanpa cabang'
+    branchAcc[b] ??= { total: 0, completed: 0, late: 0, onTime: 0, revisions: 0 }
+    branchAcc[b].total++
+    branchAcc[b].revisions += t.revisionCount
+    if (c.completed) branchAcc[b].completed++
+    if (c.late) branchAcc[b].late++
+    if (c.onTime) branchAcc[b].onTime++
     return { ...t, ...c }
   })
   summary.avgRevisions = tasks.length ? Math.round((revisions / tasks.length) * 10) / 10 : 0
-  return { summary, byContentType, tasks: rows }
+  const byBranch = Object.entries(branchAcc)
+    .map(([branch, v]) => ({
+      branch,
+      total: v.total,
+      completed: v.completed,
+      late: v.late,
+      progress: v.total ? Math.round((v.completed / v.total) * 100) : 0,
+      onTimeRate: v.completed ? Math.round((v.onTime / v.completed) * 100) : 0,
+      avgRevisions: v.total ? Math.round((v.revisions / v.total) * 10) / 10 : 0,
+    }))
+    .sort((a, b) => a.branch.localeCompare(b.branch))
+  const byStatus = { TODO: 0, IN_PROGRESS: 0, REVIEW: 0, COMPLETED: 0 }
+  for (const t of tasks) byStatus[t.status === 'REVISION' ? 'IN_PROGRESS' : t.status]++
+  return { summary, byContentType, byBranch, byStatus, tasks: rows }
 }

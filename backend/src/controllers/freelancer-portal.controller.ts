@@ -32,6 +32,7 @@ export async function getFreelancerTasks(req: Request, res: Response) {
                 name: true,
               },
             },
+            branch: { select: { id: true, name: true } },
           },
         },
         assignments: {
@@ -107,13 +108,14 @@ export async function getFreelancerTaskById(req: Request, res: Response) {
       })
     }
 
+    // FR-03c: a task taken over from this freelancer stays visible (read-only).
     const task = await prisma.task.findFirst({
       where: {
         id,
         assignments: {
           some: {
             userId,
-            status: 'ACTIVE',
+            status: { in: ['ACTIVE', 'TAKEN_OVER'] },
           },
         },
       },
@@ -128,6 +130,7 @@ export async function getFreelancerTaskById(req: Request, res: Response) {
                 name: true,
               },
             },
+            branch: { select: { id: true, name: true } },
           },
         },
         assignments: {

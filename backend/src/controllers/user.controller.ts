@@ -77,12 +77,24 @@ export const listUsers = handler('mengambil data pengguna', async (req: Request,
           assignments: { where: { status: 'ACTIVE', task: { status: { not: 'COMPLETED' } } } },
         },
       },
+      assignments: {
+        where: { status: 'ACTIVE' },
+        select: { task: { select: { project: { select: { branch: { select: { name: true } } } } } } },
+        take: 200,
+      },
     },
     orderBy: [{ role: 'asc' }, { name: 'asc' }],
   })
   res.json({
     success: true,
-    data: users.map(({ _count, ...u }) => ({ ...u, activeTaskCount: _count.assignments })),
+    data: users.map(({ _count, assignments, ...u }) => ({
+      ...u,
+      activeTaskCount: _count.assignments,
+      // FH-15 "Cabang" column: branches of the projects the user works on.
+      branches: [
+        ...new Set(assignments.map((a) => a.task.project.branch?.name).filter((n): n is string => !!n)),
+      ].sort(),
+    })),
   })
 })
 
@@ -211,4 +223,14 @@ export const unlockUser = handler('membuka kunci akun', async (req, res) => {
   const id = uuidParam(req, 'id', 'ID pengguna')
   await prisma.user.update({ where: { id }, data: { lockedUntil: null, failedLoginAttempts: 0 } })
   res.json({ success: true, message: 'Kunci akun dibuka' })
+})
+
+/** GET /api/staff — active Founder/Manager accounts (takeover targets, UC-12). */
+export const listStaff = handler('mengambil data staf', async (_req, res) => {
+  const data = await prisma.user.findMany({
+    where: { isActive: true, role: { in: ['FOUNDER', 'MANAGEMENT'] } },
+    select: { id: true, name: true, role: true },
+    orderBy: [{ role: 'asc' }, { name: 'asc' }],
+  })
+  res.json({ success: true, data })
 })
