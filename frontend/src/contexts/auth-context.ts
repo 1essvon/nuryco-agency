@@ -6,7 +6,7 @@ export interface AuthContextType {
   isAuthenticated: boolean
   isLoading: boolean
   login: (email: string, password: string, rememberMe?: boolean) => Promise<AuthUser>
-  updateProfile: (name: string) => Promise<AuthUser>
+  updateProfile: (name: string, phone?: string | null) => Promise<AuthUser>
   changePassword: (
     currentPassword: string,
     newPassword: string,

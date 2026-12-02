@@ -50,11 +50,14 @@ export function PageHeader({
   subtitle,
   actions,
   back,
+  titleAside,
 }: {
   title: string
   subtitle?: ReactNode
   actions?: ReactNode
   back?: { to: string; label: string }
+  /** Shown next to the title (e.g. a step guide chip). */
+  titleAside?: ReactNode
 }) {
   const { user } = useAuth()
   return (
@@ -65,10 +68,13 @@ export function PageHeader({
             <ChevronLeft size={14} /> {back.label}
           </Link>
         )}
-        <h1 className="text-2xl font-bold leading-8 text-[#1E293B]">{title}</h1>
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+          <h1 className="text-2xl font-bold leading-8 text-[#1E293B]">{title}</h1>
+          {titleAside}
+        </div>
         {subtitle && <p className="mt-1 text-xs font-medium leading-[18px] text-[#64748B]">{subtitle}</p>}
       </div>
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex shrink-0 flex-wrap items-center gap-3">
         {actions}
         <NotificationBell />
         <Avatar name={user?.name ?? '?'} />

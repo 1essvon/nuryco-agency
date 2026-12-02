@@ -339,3 +339,91 @@ export function downloadBlob(blob: Blob, filename: string) {
 export const staffApi = {
   list: async () => (await api.get<Ok<Person[]>>('/staff')).data.data,
 }
+
+// ---- Brief & Content Planner (FH-10 / FH-10c) -------------------------------
+
+export type PlannerColumnType = 'TEXT' | 'DATE' | 'SELECT' | 'URL' | 'NUMBER'
+export interface PlannerColumn {
+  id: string
+  name: string
+  type: PlannerColumnType
+  options?: string[]
+}
+
+export interface PlannerRow {
+  taskId?: string
+  deadline: string | null
+  platform: string | null
+  format: string | null
+  title: string
+  description: string | null
+  freelancer: Person | null
+  status?: TaskStatus
+  takenOver?: boolean
+  values: Record<string, string>
+}
+
+export interface PlannerData {
+  brief: { id: string; title: string; content: string; updatedAt: string; project: { id: string; name: string; status: string; branch: { id: string; name: string } | null } }
+  columns: PlannerColumn[]
+  rows: PlannerRow[]
+  freelancers: Array<Person & { specialization: string | null }>
+}
+
+export interface BriefCard {
+  id: string
+  title: string
+  content: string
+  projectId: string
+  project: { id: string; name: string; status: string; branch: { id: string; name: string } | null }
+  taskCount: number
+  completedCount: number
+  freelancers: Person[]
+  linkCount: number
+}
+
+export const briefApi = {
+  list: async (scope: 'all' | 'active' | 'archived', search?: string) =>
+    (await api.get<{ data: BriefCard[] }>('/briefs', { params: { limit: 100, scope: scope === 'all' ? undefined : scope, search } })).data.data,
+  create: async (body: { title: string; projectId: string }) => (await api.post<Ok<{ id: string }>>('/briefs', body)).data.data,
+  remove: async (id: string) => (await api.delete(`/briefs/${id}`)).data,
+  planner: async (id: string) => (await api.get<Ok<PlannerData>>(`/briefs/${id}/planner`)).data.data,
+  savePlanner: async (
+    id: string,
+    body: {
+      content?: string
+      columns: PlannerColumn[]
+      rows: Array<Omit<PlannerRow, 'freelancer' | 'status' | 'takenOver' | 'deadline'> & { freelancerId: string | null; deadline?: string | null }>
+    },
+  ) => (await api.put<Ok<{ created: number; updated: number }>>(`/briefs/${id}/planner`, body)).data,
+}
+
+// ---- Proyek Cabang (FH-07, UC-03) -------------------------------------------
+
+export interface ProjectInput {
+  name: string
+  description?: string | null
+  clientId?: string
+  branchId?: string | null
+  status?: 'ACTIVE' | 'COMPLETED'
+  startDate?: string | null
+  endDate?: string | null
+}
+
+export const projectApi = {
+  create: async (body: ProjectInput) => (await api.post<Ok<{ id: string }>>('/projects', body)).data,
+  update: async (id: string, body: Partial<ProjectInput>) => (await api.put<Ok<{ id: string }>>(`/projects/${id}`, body)).data,
+  archive: async (id: string) => (await api.post(`/projects/${id}/archive`, {})).data,
+}
+
+// ---- Antrean Review (FH-11) -------------------------------------------------
+
+export interface ReviewQueue {
+  stats: { pending: number; inRevision: number; approvedThisWeek: number }
+  pending: Array<{ id: string; submittedAt: string; taskId: string; version: number; submittedBy: Person; task: { id: string; title: string; status: TaskStatus; revisionCount: number; project: { name: string; branch: { name: string } | null } } }>
+  recent: Array<{ id: string; status: 'APPROVED' | 'REJECTED'; reviewedAt: string; taskId: string; submittedBy: Person; reviewedBy: Person | null; task: { id: string; title: string; status: TaskStatus } }>
+}
+
+export const reviewQueueApi = {
+  get: async () => (await api.get<Ok<ReviewQueue>>('/reviews/queue')).data.data,
+}

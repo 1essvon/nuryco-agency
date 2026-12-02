@@ -62,8 +62,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
   }
 
   // Update profil user
-  const updateProfile = async (name: string) => {
-    const updatedUser = await authService.updateProfile(name)
+  const updateProfile = async (name: string, phone?: string | null) => {
+    const updatedUser = await authService.updateProfile(name, phone)
     setUser(updatedUser)
     return updatedUser
   }

@@ -13,6 +13,8 @@ export interface AuthUser {
   name: string
   email: string
   role: 'FOUNDER' | 'MANAGEMENT' | 'FREELANCER'
+  phone?: string | null
+  specialization?: 'WRITER' | 'DESIGNER' | 'EDITOR' | null
   isActive?: boolean
   createdAt?: string
 }
@@ -60,9 +62,10 @@ const authService = {
   },
 
   // Update profil
-  async updateProfile(name: string): Promise<AuthUser> {
+  async updateProfile(name: string, phone?: string | null): Promise<AuthUser> {
     const response = await api.put<ProfileResponse>('/auth/profile', {
       name,
+      ...(phone !== undefined && { phone }),
     })
 
     return response.data.data

@@ -10,6 +10,8 @@ export interface DashboardSummary {
 export interface DashboardProject {
   id: string
   name: string
+  branch: string | null
+  freelancers: Array<{ id: string; name: string }>
   client: string
   status: string
   progress: number

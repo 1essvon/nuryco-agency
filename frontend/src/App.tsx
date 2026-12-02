@@ -17,6 +17,7 @@ import nurycoLogo from '@/assets/nuryco-logo.png'
 
 const DashboardPage = lazy(() => import('@/pages/founder/DashboardPage'))
 const ContentPage = lazy(() => import('@/pages/founder/ContentPage'))
+const ContentPlannerPage = lazy(() => import('@/pages/founder/ContentPlannerPage'))
 const ProjectPage = lazy(() => import('@/pages/founder/ProjectPage'))
 const ClientPage = lazy(() => import('@/pages/founder/ClientPage'))
 const TaskPage = lazy(() => import('@/pages/founder/TaskPage'))
@@ -398,6 +399,7 @@ function AppRoutes() {
           <Route path="/calendar" element={<CalendarPage />} />
           <Route path="/notifications" element={<NotificationsPage />} />
           <Route path="/content" element={<ContentPage />} />
+          <Route path="/content/:id" element={<ContentPlannerPage />} />
           <Route path="/projects" element={<ProjectPage />} />
           <Route path="/clients" element={<ClientPage />} />
           <Route path="/tasks" element={<TaskPage />} />

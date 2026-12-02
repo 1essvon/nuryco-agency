@@ -44,8 +44,8 @@ const founderNavigation: NavItem[] = [
     path: '/content',
     icon: Folder,
     children: [
-      { label: 'Brief', path: '/content' },
       { label: 'Proyek Cabang', path: '/projects' },
+      { label: 'Brief', path: '/content' },
       { label: 'Daftar Tugas', path: '/tasks' },
       { label: 'Klien', path: '/clients' },
     ],
@@ -223,7 +223,7 @@ export default function Sidebar() {
               {item.children && groupActive && (
                 <div className="mt-1 flex flex-col gap-1 pl-5">
                   {item.children.map((child) => {
-                    const childActive = location.pathname === child.path
+                    const childActive = matches(location.pathname, child.path)
                     return (
                       <Link
                         key={child.path}
