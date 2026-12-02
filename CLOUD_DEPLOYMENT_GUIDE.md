@@ -37,6 +37,11 @@ Set these backend environment variables in Vercel:
   trailing slash.
 - `TRUST_PROXY_HOPS=1`.
 - `JWT_EXPIRES_IN` is optional and defaults to `1d`.
+- `CRON_SECRET`: random secret (at least 16 characters) for the deadline
+  notification job (UC-10). `backend/vercel.json` registers a Vercel Cron that
+  calls `GET /api/cron/deadline-notifications` daily at 00:00 UTC (07:00 WIB);
+  Vercel sends `Authorization: Bearer $CRON_SECRET`. On a Pro plan the
+  schedule can be made hourly for finer H-1 timing. The job is idempotent.
 
 `PORT` is only used by the local Node server; Vercel invokes the exported
 handler. Do not configure migration or seed commands in Vercel's build or
@@ -67,13 +72,18 @@ after changing `VITE_API_URL`.
   `users.lockedUntil`) and therefore applies across all serverless instances.
   The additional per-request rate limiters remain process-local and are only a
   per-instance burst shield.
+- Deadline reminders (H-7/H-3/H-1), the H-1 at-risk escalation, "tanpa
+  pembaruan" detection and late-posting warnings run from the cron job above.
+  The "Ringkasan email harian" toggle is stored but no email is sent yet.
 
 ## Alternative: Render backend
 
 `render.yaml` describes the backend as a Render web service (root `backend`,
 `npm start`, health check `/api/health/db`). It runs
 `npm run db:migrate:deploy` as a pre-deploy step using `DIRECT_URL`, so only
-use it after migrations have been reviewed. Auto-deploy is off. If you deploy the backend on Render, point the Vercel frontend's
+use it after migrations have been reviewed. Auto-deploy is off. On Render,
+set `ENABLE_LOCAL_CRON=true` so the deadline job runs hourly in-process
+instead of Vercel Cron. If you deploy the backend on Render, point the Vercel frontend's
 `VITE_API_URL` at the Render URL.
 
 No deployment, database connection, migration, or seed was performed for this

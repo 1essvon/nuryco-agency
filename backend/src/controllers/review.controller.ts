@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express'
 import prisma from '../config/prisma'
 import { SubmissionStatus } from '@prisma/client'
+import { completeApprovedTask, requestRevision } from '../domain/review'
 
 export async function getReviews(req: Request, res: Response) {
   try {
@@ -267,9 +268,11 @@ export async function approveSubmission(req: Request, res: Response) {
         data: { status: 'SUPERSEDED' },
       })
 
-      await tx.task.update({
-        where: { id: submission.taskId },
-        data: { status: 'COMPLETED' },
+      await completeApprovedTask(tx, {
+        taskId: submission.taskId,
+        submissionId: submission.id,
+        submittedById: approvedSubmission?.submittedById ?? submission.submittedById,
+        reviewerId: req.authUserId!,
       })
 
       return approvedSubmission
@@ -364,17 +367,12 @@ export async function rejectSubmission(req: Request, res: Response) {
         where: { id: submission.id },
       })
 
-      await tx.revision.create({
-        data: {
-          submissionId: submission.id,
-          reviewerId: req.authUserId!,
-          notes,
-        },
-      })
-
-      await tx.task.update({
-        where: { id: submission.taskId },
-        data: { status: 'REVISION' },
+      await requestRevision(tx, {
+        taskId: submission.taskId,
+        submissionId: submission.id,
+        submittedById: rejectedSubmission?.submittedById ?? submission.submittedById,
+        reviewerId: req.authUserId!,
+        notes,
       })
 
       return rejectedSubmission

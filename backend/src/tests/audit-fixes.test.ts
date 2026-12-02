@@ -8,7 +8,7 @@ import { login } from '../controllers/auth.controller'
 import { checkManualTransition } from '../domain/task-status'
 import { authorizeRoles } from '../middleware/auth.middleware'
 import { LOGIN_LOCKED_MESSAGE, MAX_FAILED_LOGINS } from '../utils/login-lockout'
-import { call, ids, Mocker, mockAuthUsers, startServer, withSecret } from './helpers'
+import { txWithDefaults, call, ids, Mocker, mockAuthUsers, startServer, withSecret } from './helpers'
 
 const m = new Mocker()
 let server: Awaited<ReturnType<typeof startServer>>
@@ -87,7 +87,7 @@ test('approving one draft supersedes other pending drafts on the same task', asy
   m.set(prisma.submission, 'findUnique', async () => ({ id: ids.submission, status: 'PENDING', taskId: ids.task }))
   const updates: any[] = []
   m.set(prisma, '$transaction', async (cb: any) =>
-    cb({
+    cb(txWithDefaults({
       submission: {
         updateMany: async (args: any) => (updates.push(args), { count: 1 }),
         findUnique: async () => ({ id: ids.submission, status: 'APPROVED', taskId: ids.task, submittedById: ids.freelancer }),
@@ -97,7 +97,7 @@ test('approving one draft supersedes other pending drafts on the same task', asy
       notification: { create: async () => ({}), createMany: async () => ({}), updateMany: async () => ({}) },
       scheduledNotification: { updateMany: async () => ({}) },
       user: { findMany: async () => [] },
-    }),
+    })),
   )
   const r = await call(server.url, 'PUT', `/api/reviews/${ids.submission}/approve`, 'FOUNDER')
   assert.equal(r.status, 200)

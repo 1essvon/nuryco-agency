@@ -20,6 +20,12 @@ import reviewRoutes from './routes/review.routes'
 import freelancerPortalRoutes from './routes/freelancer-portal.routes'
 import userRoutes from './routes/user.routes'
 import settingsRoutes from './routes/settings.routes'
+import notificationRoutes from './routes/notification.routes'
+import escalationRoutes from './routes/escalation.routes'
+import calendarRoutes from './routes/calendar.routes'
+import assetRoutes from './routes/asset.routes'
+import cronRoutes from './routes/cron.routes'
+import { payrollRouter, reportRouter } from './routes/report.routes'
 
 type AppSecurityConfig = Pick<RuntimeConfig, 'corsOrigins' | 'trustedProxyHops'>
 
@@ -74,6 +80,13 @@ export function createApp(config: AppSecurityConfig): express.Express {
   app.use('/api/freelancer-portal', freelancerPortalRoutes)
   app.use('/api/users', userRoutes)
   app.use('/api/settings', settingsRoutes)
+  app.use('/api/notifications', notificationRoutes)
+  app.use('/api/escalations', escalationRoutes)
+  app.use('/api/calendar', calendarRoutes)
+  app.use('/api/assets', assetRoutes)
+  app.use('/api/reports', reportRouter)
+  app.use('/api/payroll', payrollRouter)
+  app.use('/api/cron', cronRoutes)
 
   app.get('/api/health', (_req, res) => {
     res.status(200).json({

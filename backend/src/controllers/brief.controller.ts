@@ -1,6 +1,8 @@
 
 import type { Request, Response } from 'express'
 import prisma from '../config/prisma'
+import { z } from 'zod'
+import { handler, HttpError, parseBody, uuidParam } from '../lib/http'
 
 export async function getBriefs(req: Request, res: Response) {
   try {
@@ -218,3 +220,46 @@ export async function deleteBrief(req: Request, res: Response) {
     })
   }
 }
+const briefUpdateSchema = z.object({
+  title: z.string().trim().min(1, 'Judul brief wajib diisi').max(200, 'Judul brief maksimal 200 karakter').optional(),
+  content: z.string().trim().min(1, 'Isi brief wajib diisi').max(20000, 'Isi brief maksimal 20000 karakter').optional(),
+})
+
+/** PUT /api/briefs/:id — UC-04 ubah brief (Manajemen/Founder). */
+export const updateBrief = handler('memperbarui brief', async (req, res) => {
+  const id = uuidParam(req, 'id', 'ID brief')
+  const input = parseBody(briefUpdateSchema, req.body)
+  const exists = await prisma.brief.findUnique({ where: { id }, select: { id: true } })
+  if (!exists) throw new HttpError(404, 'Brief tidak ditemukan')
+  const brief = await prisma.brief.update({
+    where: { id },
+    data: input,
+    include: { project: { select: { id: true, name: true } }, createdBy: { select: { id: true, name: true } } },
+  })
+  res.json({ success: true, message: 'Brief diperbarui', data: brief })
+})
+
+/** GET /api/briefs/:id — detail with its tasks ("tugas ada di dalam brief"). */
+export const getBriefById = handler('mengambil brief', async (req, res) => {
+  const id = uuidParam(req, 'id', 'ID brief')
+  const brief = await prisma.brief.findUnique({
+    where: { id },
+    include: {
+      project: { select: { id: true, name: true } },
+      createdBy: { select: { id: true, name: true } },
+      tasks: {
+        orderBy: { deadline: 'asc' },
+        select: {
+          id: true,
+          title: true,
+          status: true,
+          deadline: true,
+          contentType: true,
+          assignments: { where: { status: 'ACTIVE' }, select: { user: { select: { id: true, name: true } } } },
+        },
+      },
+    },
+  })
+  if (!brief) throw new HttpError(404, 'Brief tidak ditemukan')
+  res.json({ success: true, data: brief })
+})

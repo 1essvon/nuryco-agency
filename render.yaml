@@ -23,3 +23,5 @@ services:
         sync: false
       - key: TRUST_PROXY_HOPS
         value: "1"
+      - key: ENABLE_LOCAL_CRON
+        value: "true"

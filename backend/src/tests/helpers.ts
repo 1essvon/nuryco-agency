@@ -108,3 +108,36 @@ export function withSecret() {
     else process.env.JWT_SECRET = original
   }
 }
+
+/**
+ * Wraps a partial transaction mock so that any model/method not provided is a
+ * harmless no-op. Lets tests focus on the calls they assert while the
+ * workflow also writes history, notifications and reminder rows.
+ */
+export function txWithDefaults<T extends object>(partial: T): T {
+  const noopModel = new Proxy(
+    {},
+    {
+      get: (_t, method) =>
+        async () => {
+          if (method === 'findMany') return []
+          if (method === 'count') return 0
+          if (String(method).endsWith('Many')) return { count: 0 }
+          if (method === 'findUnique' || method === 'findFirst') return null
+          return {}
+        },
+    },
+  )
+  return new Proxy(partial, {
+    get(target, model) {
+      const provided = (target as Record<string | symbol, unknown>)[model]
+      if (provided === undefined) return noopModel
+      return new Proxy(provided as object, {
+        get(inner, method) {
+          const fn = (inner as Record<string | symbol, unknown>)[method]
+          return fn ?? (noopModel as Record<string | symbol, unknown>)[method]
+        },
+      })
+    },
+  })
+}
