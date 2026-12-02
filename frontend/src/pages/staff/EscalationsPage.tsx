@@ -6,7 +6,8 @@ import { escalationApi, type Escalation, type EscalationType } from '@/services/
 import { Button, Card, EmptyState, ErrorState, Field, LoadingState, Modal, Page, PageHeader, Tabs, textareaClass } from '@/components/ui/kit'
 import { cx } from '@/lib/cx'
 import { useToast } from '@/components/ui/toast-context'
-import { errorMessage, fmtDate, HELP_CATEGORY_LABEL, timeAgo } from '@/lib/format'
+import { daysUntil, errorMessage, fmtDate, HELP_CATEGORY_LABEL, timeAgo } from '@/lib/format'
+import { DeadlineChip } from '@/components/workflow/TaskBits'
 
 const META: Record<EscalationType, { label: string; icon: React.ReactNode; bg: string }> = {
   HELP_REQUEST: { label: 'Butuh Bantuan', icon: <LifeBuoy size={22} />, bg: 'bg-[#F59E0B]' },
@@ -76,7 +77,10 @@ export default function EscalationsPage() {
           <Card key={e.id} className="flex flex-col gap-4 p-5 md:flex-row md:items-center">
             <span className={cx('flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-white', META[e.type].bg)}>{META[e.type].icon}</span>
             <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">{META[e.type].label}</p>
+              <p className="flex items-center gap-3 text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">
+                {META[e.type].label}
+                {e.task.deadline && <DeadlineChip days={daysUntil(e.task.deadline)} state={daysUntil(e.task.deadline) < 0 ? 'OVERDUE' : daysUntil(e.task.deadline) <= 1 ? 'CRITICAL' : daysUntil(e.task.deadline) <= 3 ? 'NEAR' : 'SAFE'} />}
+              </p>
               <Link to={`/tasks/${e.task.id}`} className="text-base font-semibold text-[#1E293B] hover:text-[#6C2BD9]">{e.task.title}</Link>
               <p className="mt-1 text-sm text-[#475569]">{describe(e)}</p>
               <p className="mt-1 text-xs text-[#64748B]">{e.task.project.branch?.name ?? e.task.project.name} · {timeAgo(e.createdAt)}</p>

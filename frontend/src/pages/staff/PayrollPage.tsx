@@ -7,6 +7,7 @@ import { downloadBlob, payrollApi, type PayrollLine } from '@/services/workflow.
 import { Avatar, Button, Card, Chip, EmptyState, ErrorState, LoadingState, Page, PageHeader } from '@/components/ui/kit'
 import { useToast } from '@/components/ui/toast-context'
 import ReportTabs from '@/components/workflow/ReportTabs'
+import SelectMenu from '@/components/ui/SelectMenu'
 import AdjustmentModal from '@/components/workflow/AdjustmentModal'
 import { StatCard } from '@/components/workflow/PayrollStats'
 import { usePayrollAdjustments } from '@/components/workflow/payroll-adjustments'
@@ -62,14 +63,13 @@ export default function PayrollPage() {
       <ReportTabs />
 
       <div className="flex flex-wrap items-center gap-3">
-        <select
-          aria-label="Periode"
+        <SelectMenu
+          label="Periode"
+          heading="Pilih bulan"
           value={period}
-          onChange={(e) => setPeriod(e.target.value)}
-          className="h-11 min-w-52 rounded-xl border-[1.5px] border-[#6C2BD9] bg-white px-4 text-sm font-semibold capitalize"
-        >
-          {recentPeriods().map((p) => <option key={p} value={p}>{monthLabel(p)}</option>)}
-        </select>
+          onChange={setPeriod}
+          options={recentPeriods().map((p) => ({ value: p, label: monthLabel(p) }))}
+        />
         {data && saved && <Chip tone="success">Tersimpan · {fmtDate(saved.createdAt)}</Chip>}
         {data && saved && (
           <span className="text-xs text-[#64748B]">
@@ -77,11 +77,14 @@ export default function PayrollPage() {
           </span>
         )}
         {data && draft && lines.length > 0 && !missing && <Chip tone="warning">Belum disimpan</Chip>}
-        <div className="ml-auto flex gap-3">
+        <div data-print-hide className="ml-auto flex gap-3">
           {draft ? (
             <Button variant="outline" disabled title="Simpan rekap terlebih dahulu" className="border-[#CBD5E1] text-[#CBD5E1] opacity-100">Unduh Rekap</Button>
           ) : (
-            <Button loading={download.isPending} onClick={() => download.mutate()}>Unduh Rekap</Button>
+            <>
+              <Button variant="outline" onClick={() => window.print()}>PDF</Button>
+              <Button loading={download.isPending} onClick={() => download.mutate()}>Unduh Rekap</Button>
+            </>
           )}
           {isManager && draft && (
             <Button loading={save.isPending} disabled={!canSave} className={canSave ? undefined : "bg-[#CBD5E1] shadow-none opacity-100"} onClick={() => save.mutate()}>Simpan Rekap</Button>

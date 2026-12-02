@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { inputClass } from '@/components/ui/kit'
 import { toDateInput } from '@/lib/format'
 import { periodRange, type PeriodKey } from '@/lib/period'
+import SelectMenu from '@/components/ui/SelectMenu'
 
 /** Dropdown "Filter Periode" (Figma overlay 333:10921). */
 export function PeriodSelect({ onChange }: { onChange: (range: { from: string; to: string }) => void }) {
@@ -12,22 +13,23 @@ export function PeriodSelect({ onChange }: { onChange: (range: { from: string; t
   })
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <select
-        aria-label="Periode"
+      <SelectMenu
+        label="Periode"
+        heading="Pilih periode"
         value={key}
-        onChange={(e) => {
-          const k = e.target.value as PeriodKey
+        onChange={(v) => {
+          const k = v as PeriodKey
           setKey(k)
           onChange(periodRange(k, custom))
         }}
-        className="h-10 rounded-xl border-[1.5px] border-[#6C2BD9] bg-white px-3 text-sm font-semibold"
-      >
-        <option value="week">Minggu ini</option>
-        <option value="month">Bulan ini</option>
-        <option value="quarter">3 bulan terakhir</option>
-        <option value="year">Tahun ini</option>
-        <option value="custom">Rentang tanggal…</option>
-      </select>
+        options={[
+          { value: 'week', label: 'Minggu ini' },
+          { value: 'month', label: 'Bulan ini' },
+          { value: 'quarter', label: '3 bulan terakhir' },
+          { value: 'year', label: 'Tahun ini' },
+          { value: 'custom', label: 'Rentang tanggal…' },
+        ]}
+      />
       {key === 'custom' && (
         <>
           <input type="date" aria-label="Dari tanggal" className={`${inputClass} h-10 w-40`} value={custom.from} onChange={(e) => {

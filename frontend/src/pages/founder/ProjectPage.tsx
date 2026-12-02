@@ -9,6 +9,7 @@ import { kanbanApi, projectApi } from '@/services/workflow.service'
 import { Avatar, Button, Card, EmptyState, ErrorState, Field, inputClass, LoadingState, Modal, Page, PageHeader, Table, textareaClass } from '@/components/ui/kit'
 import { useToast } from '@/components/ui/toast-context'
 import AvatarStack from '@/components/workflow/AvatarStack'
+import SelectMenu from '@/components/ui/SelectMenu'
 import { StatusChip } from '@/components/workflow/TaskBits'
 import { cx } from '@/lib/cx'
 import { CONTENT_LABEL, errorMessage, fmtDate, toDateInput } from '@/lib/format'
@@ -143,10 +144,14 @@ export default function ProjectPage() {
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
-        <select aria-label="Filter cabang" value={branchId} onChange={(e) => setBranchId(e.target.value)} className="h-10 rounded-xl border-[1.5px] border-[#6C2BD9] bg-white px-3 text-sm font-semibold">
-          <option value="">Semua Cabang</option>
-          {tasks.data?.filters.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-        </select>
+        <SelectMenu
+          label="Filter cabang"
+          heading="Cabang"
+          searchable
+          value={branchId}
+          onChange={setBranchId}
+          options={[{ value: '', label: 'Semua Cabang' }, ...(tasks.data?.filters.branches ?? []).map((b) => ({ value: b.id, label: b.name }))]}
+        />
         <button type="button" aria-pressed={takenOver} onClick={() => setTakenOver(!takenOver)} className={cx('flex h-10 items-center gap-2 rounded-full border px-4 text-xs font-semibold', takenOver ? 'border-[#6C2BD9] bg-[#F3EEFD] text-[#6C2BD9]' : 'border-[#E5E7EB] bg-white text-[#475569]')}>
           <UserRound size={14} /> Diambil alih Founder
         </button>

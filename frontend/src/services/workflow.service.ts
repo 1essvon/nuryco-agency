@@ -91,6 +91,7 @@ export interface TaskDetail {
   takeovers: Array<{ id: string; reason: string; createdAt: string; requestedBy: Person; fromUser: Person | null; targetUser: Person }>
   statusHistory: Array<{ id: string; fromStatus: TaskStatus | null; toStatus: TaskStatus; note: string | null; changedAt: string; changedBy: Person | null }>
   comments: TaskComment[]
+  notifications: Array<{ id: string; type: string; title: string; createdAt: string; user: Person }>
   flags: TaskFlags
 }
 
@@ -293,6 +294,7 @@ export const userApi = {
   setStatus: async (id: string, body: { isActive: boolean; confirm?: boolean; takeoverToUserId?: string; takeoverReason?: string }) =>
     (await api.patch(`/users/${id}/status`, body)).data,
   unlock: async (id: string) => (await api.post(`/users/${id}/unlock`, {})).data,
+  resetPassword: async (id: string, password: string) => (await api.post(`/users/${id}/reset-password`, { password })).data,
 }
 
 export interface SystemSettings {

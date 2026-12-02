@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, LifeBuoy, Search, UserRound } from 'lucide-react'
 import { kanbanApi, type KanbanTask } from '@/services/workflow.service'
+import SelectMenu from '@/components/ui/SelectMenu'
 import { Avatar, EmptyState, ErrorState, inputClass, LoadingState, Page, PageHeader } from '@/components/ui/kit'
 import { cx } from '@/lib/cx'
 import { ContentChip, DeadlineChip, FlagChips } from '@/components/workflow/TaskBits'
@@ -107,39 +108,28 @@ export default function KanbanPage() {
       />
 
       <div className="flex flex-wrap items-center gap-3">
-        <select
-          aria-label="Filter cabang"
+        <SelectMenu
+          label="Filter cabang"
+          heading="Cabang"
+          searchable
           value={params.get('branchId') ?? ''}
-          onChange={(e) => setParam('branchId', e.target.value)}
-          className="h-10 rounded-xl border-[1.5px] border-[#6C2BD9] bg-white px-3 text-sm font-semibold text-[#1E293B]"
-        >
-          <option value="">Semua Cabang</option>
-          {data?.filters.branches.map((b) => (
-            <option key={b.id} value={b.id}>{b.name}</option>
-          ))}
-        </select>
-        <select
-          aria-label="Filter proyek"
+          onChange={(v) => setParam('branchId', v)}
+          options={[{ value: '', label: 'Semua Cabang' }, ...(data?.filters.branches ?? []).map((b) => ({ value: b.id, label: b.name }))]}
+        />
+        <SelectMenu
+          label="Filter proyek"
+          searchable
           value={params.get('projectId') ?? ''}
-          onChange={(e) => setParam('projectId', e.target.value)}
-          className="h-10 rounded-xl border border-[#E5E7EB] bg-white px-3 text-sm"
-        >
-          <option value="">Semua Proyek</option>
-          {data?.filters.projects.map((p) => (
-            <option key={p.id} value={p.id}>{p.name}</option>
-          ))}
-        </select>
-        <select
-          aria-label="Filter penanggung jawab"
+          onChange={(v) => setParam('projectId', v)}
+          options={[{ value: '', label: 'Semua Proyek' }, ...(data?.filters.projects ?? []).map((p) => ({ value: p.id, label: p.name }))]}
+        />
+        <SelectMenu
+          label="Filter penanggung jawab"
+          searchable
           value={params.get('assigneeId') ?? ''}
-          onChange={(e) => setParam('assigneeId', e.target.value)}
-          className="h-10 rounded-xl border border-[#E5E7EB] bg-white px-3 text-sm"
-        >
-          <option value="">Semua Penanggung Jawab</option>
-          {data?.filters.assignees.map((p) => (
-            <option key={p.id} value={p.id}>{p.name}</option>
-          ))}
-        </select>
+          onChange={(v) => setParam('assigneeId', v)}
+          options={[{ value: '', label: 'Semua Penanggung Jawab' }, ...(data?.filters.assignees ?? []).map((p) => ({ value: p.id, label: p.name }))]}
+        />
         <button
           type="button"
           aria-pressed={flag === 'takenOver'}

@@ -74,7 +74,7 @@ export function PageHeader({
         </div>
         {subtitle && <p className="mt-1 text-xs font-medium leading-[18px] text-[#64748B]">{subtitle}</p>}
       </div>
-      <div className="flex shrink-0 flex-wrap items-center gap-3">
+      <div data-print-hide className="flex shrink-0 flex-wrap items-center gap-3">
         {actions}
         <NotificationBell />
         <Avatar name={user?.name ?? '?'} />

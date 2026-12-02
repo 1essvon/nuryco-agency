@@ -21,6 +21,8 @@ export default function UsersPage() {
   const [menu, setMenu] = useState<string | null>(null)
   const [deactivate, setDeactivate] = useState<{ user: ManagedUser; tasks: ActiveTask[] } | null>(null)
   const [takeoverTo, setTakeoverTo] = useState('')
+  const [resetting, setResetting] = useState<ManagedUser | null>(null)
+  const [tempPassword, setTempPassword] = useState('')
   const { data, isLoading, isError, refetch } = useQuery({ queryKey: ['users', search], queryFn: () => userApi.list(search.trim() || undefined) })
   const staff = useQuery({ queryKey: ['staff'], queryFn: staffApi.list, enabled: !!deactivate })
   const invalidate = () => qc.invalidateQueries({ queryKey: ['users'] })
@@ -60,6 +62,16 @@ export default function UsersPage() {
         setDeactivate({ user: v.user, tasks: body?.activeTasks ?? [] })
       } else toast(errorMessage(e), 'error')
     },
+  })
+  const reset = useMutation({
+    mutationFn: () => userApi.resetPassword(resetting!.id, tempPassword),
+    onSuccess: () => {
+      toast('Kata sandi sementara disimpan. Sampaikan ke pengguna secara pribadi.')
+      setResetting(null)
+      setTempPassword('')
+      invalidate()
+    },
+    onError: (e) => toast(errorMessage(e), 'error'),
   })
   const unlock = useMutation({
     mutationFn: (id: string) => userApi.unlock(id),
@@ -128,6 +140,9 @@ export default function UsersPage() {
                       <button type="button" className="rounded-lg px-3 py-2 text-sm hover:bg-[#F3EEFD]" onClick={() => { setMenu(null); setStatus.mutate({ user: u, isActive: !u.isActive }) }}>
                         {u.isActive ? 'Nonaktifkan' : 'Aktifkan'}
                       </button>
+                      <button type="button" className="rounded-lg px-3 py-2 text-sm hover:bg-[#F3EEFD]" onClick={() => { setMenu(null); setResetting(u) }}>
+                        Reset kata sandi
+                      </button>
                       {u.lockedUntil && (
                         <button type="button" className="rounded-lg px-3 py-2 text-sm hover:bg-[#F3EEFD]" onClick={() => { setMenu(null); unlock.mutate(u.id) }}>
                           Buka kunci login
@@ -188,6 +203,23 @@ export default function UsersPage() {
             )}
           </>
         )}
+      </Modal>
+
+      <Modal
+        open={!!resetting}
+        onClose={() => setResetting(null)}
+        title="Reset kata sandi"
+        description={resetting ? `Buat kata sandi sementara untuk ${resetting.name}. Semua sesi ${resetting.name} akan keluar dan kunci login dibuka.` : undefined}
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setResetting(null)}>Batal</Button>
+            <Button loading={reset.isPending} disabled={tempPassword.length < 8} onClick={() => reset.mutate()}>Simpan</Button>
+          </>
+        }
+      >
+        <Field label="Kata sandi sementara" hint="Minimal 8 karakter. Minta pengguna menggantinya di Profil.">
+          <input type="text" autoComplete="off" className={inputClass} value={tempPassword} onChange={(e) => setTempPassword(e.target.value)} />
+        </Field>
       </Modal>
 
       <Modal

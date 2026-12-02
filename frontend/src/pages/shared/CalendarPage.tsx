@@ -4,6 +4,9 @@ import { useQuery } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useAuth } from '@/contexts/useAuth'
 import { calendarApi, type CalendarEvent } from '@/services/workflow.service'
+import { getProjects } from '@/services/project.service'
+import { freelancerPortalService } from '@/services/freelancer-portal.service'
+import SelectMenu from '@/components/ui/SelectMenu'
 import { Button, Card, ErrorState, LoadingState, Page, PageHeader } from '@/components/ui/kit'
 import { cx } from '@/lib/cx'
 
@@ -26,9 +29,22 @@ export default function CalendarPage() {
   })
   const from = new Date(cursor.getFullYear(), cursor.getMonth(), 1)
   const to = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0, 23, 59, 59)
+  const [projectId, setProjectId] = useState('')
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ['calendar', from.toISOString()],
-    queryFn: () => calendarApi.list(from.toISOString(), to.toISOString()),
+    queryKey: ['calendar', from.toISOString(), projectId],
+    queryFn: () => calendarApi.list(from.toISOString(), to.toISOString(), projectId || undefined),
+  })
+  // UC-08 filter proyek: staff see all active projects, freelancers their own.
+  const projectOptions = useQuery({
+    queryKey: ['calendar', 'projects', user?.role],
+    queryFn: async () => {
+      if (user?.role === 'FREELANCER') {
+        const tasks = await freelancerPortalService.getTasks()
+        return [...new Map(tasks.map((t) => [t.project.id, t.project.name])).entries()].map(([id, name]) => ({ id, name }))
+      }
+      const res = await getProjects({ limit: 100, status: 'ACTIVE' })
+      return res.data.map((p) => ({ id: p.id, name: p.name }))
+    },
   })
 
   const fromTime = from.getTime()
@@ -74,6 +90,14 @@ export default function CalendarPage() {
               <ChevronRight size={18} />
             </Button>
           </div>
+          <SelectMenu
+            label="Filter proyek"
+            heading="Proyek"
+            searchable
+            value={projectId}
+            onChange={setProjectId}
+            options={[{ value: '', label: 'Semua Proyek' }, ...(projectOptions.data ?? []).map((p) => ({ value: p.id, label: p.name }))]}
+          />
           <div className="flex flex-wrap gap-3 text-xs">
             {[
               ['SAFE', 'Aman'],

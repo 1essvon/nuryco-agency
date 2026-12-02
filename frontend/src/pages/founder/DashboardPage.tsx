@@ -7,6 +7,7 @@ import { escalationApi, kanbanApi, type KanbanTask } from '@/services/workflow.s
 import { getReviews } from '@/services/review.service'
 import { Button, Card, Chip, ErrorState, LoadingState, Page, PageHeader } from '@/components/ui/kit'
 import OnboardingGuide from '@/components/workflow/OnboardingGuide'
+import AvatarStack from '@/components/workflow/AvatarStack'
 import { fmtDate, hLabel } from '@/lib/format'
 
 const COLUMNS = [
@@ -80,9 +81,12 @@ export default function DashboardPage() {
               <div className="flex items-start justify-between px-3.5 pt-2">
                 <div>
                   <p className="text-[32px] font-bold leading-tight text-[#1E293B]">{p.totalTasks}</p>
-                  <p className="text-xs font-medium text-[#64748B]">konten · {p.completedTasks} selesai</p>
+                  <p className="text-xs font-medium text-[#64748B]">konten · {p.freelancers.length} freelancer</p>
                 </div>
-                {p.isAtRisk && <Chip tone="urgent">Berisiko</Chip>}
+                <span className="flex flex-col items-end gap-1">
+                  <AvatarStack people={p.freelancers} />
+                  {p.isAtRisk && <Chip tone="urgent">Berisiko</Chip>}
+                </span>
               </div>
               <div className="mt-3 rounded-[18px] px-3.5 py-3" style={{ background: `${BRANCH_TINTS[i % 4]}55` }}>
                 <p className="truncate text-[15px] font-semibold text-[#6C2BD9]">{p.name}</p>

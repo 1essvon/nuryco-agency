@@ -121,3 +121,8 @@ export function currentPeriod(now = new Date()) {
 export function recentPeriods(now = new Date()) {
   return Array.from({ length: 12 }, (_, i) => currentPeriod(new Date(now.getFullYear(), now.getMonth() - i, 1)))
 }
+
+/** Whole days until a deadline, rounded up (H-x). */
+export function daysUntil(deadline: string) {
+  return Math.ceil((new Date(deadline).getTime() - Date.now()) / 86400000)
+}

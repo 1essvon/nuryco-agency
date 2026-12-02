@@ -132,3 +132,18 @@
     @apply font-sans;
     }
 }
+/* UC-18 "Unduh PDF": printing a report page saves it as PDF from the browser. */
+@media print {
+  aside,
+  [data-print-hide] {
+    display: none !important;
+  }
+  main {
+    background: #ffffff !important;
+    padding: 0 !important;
+  }
+  main > div {
+    min-height: auto !important;
+    border-radius: 0 !important;
+  }
+}

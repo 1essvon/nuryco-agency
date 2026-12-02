@@ -63,9 +63,14 @@ TEMPLATE, PHOTO, FOOTAGE}`, `KategoriBantuan {TIME, MATERIAL, BRIEF_UNCLEAR, OTH
   struktur detail ada di isi brief.
 - Relasi Brief → Tugas 0..1 ke 0..* **sudah sesuai** (`Task.briefId`
   opsional, keputusan 7).
+- Tambah `kolomPlanner` (definisi kolom tambahan Content Planner: nama, tipe
+  Teks/Tanggal/Pilihan/Tautan/Angka). Metode baru `simpanPlanner()` membuat /
+  memperbarui Tugas dari baris planner. `content` (ringkasan) opsional.
 
 ### Tugas
 - `jumlahRevisi` → `revisionCount`; `statusUpdatedAt` tetap.
+- Tambah `platform` dan `format` (kolom Platform/Jenis di Content Planner)
+  serta `plannerValues` (nilai kolom tambahan planner).
 - `butuhBantuan, alasanBantuan` **diganti** kelas `PermintaanBantuan`
   (kategori, keterangan wajib, status OPEN/RESOLVED/CANCELLED) supaya bisa
   dicabut dengan riwayat tetap (UC-11).
@@ -151,13 +156,21 @@ TEMPLATE, PHOTO, FOOTAGE}`, `KategoriBantuan {TIME, MATERIAL, BRIEF_UNCLEAR, OTH
   "hubungi Founder".
 - **UC-05 / SD-02:** pesan `TUGAS_BARU` → `TASK_ASSIGNED`; tambahkan jenis
   konten, jadwal posting, dan brief opsional.
+- **UC-01:** alternate "lupa kata sandi": Founder membuat kata sandi
+  sementara (Kelola Akses Pengguna), sesi lama berakhir, kunci login dibuka.
+- **UC-04:** main flow Content Planner (buka brief → isi baris → Simpan →
+  tugas terbentuk) dan Tambah Kolom.
 - **UC-09:** tambahkan alternate "tugas sudah dialihkan → perubahan ditolak"
   dan "Menunggu Review tanpa draf → diingatkan unggah draf".
 - **UC-10:** penjadwal berjalan via cron harian; definisi "H-1 tanpa
   pembaruan" = belum mengirim draf (lihat ALIGNMENT_NOTES N2).
 - **UC-13 / SD-03:** `DrafKarya` → `Submission`; tautan wajib HTTPS
   Canva/CapCut/Google Drive.
-- **UC-14:** approve juga menutup draf lain yang menunggu (SUPERSEDED).
+- **UC-12:** pre-condition tetap (berisiko / butuh bantuan; juga tanpa
+  pembaruan dan revisi berlebih). Tambahkan pengecualian: saat akun
+  dinonaktifkan (UC-02) semua tugas aktifnya boleh dialihkan.
+- **UC-14:** approve juga menutup draf lain yang menunggu (SUPERSEDED);
+  Antrean Review menampilkan versi draf dan riwayat keputusan.
 - **UC-15:** `Revisi` terhubung ke `Submission`; > 4 revisi membuat eskalasi
   Revisi berlebih dan notifikasi `REVISION_ESCALATION` ke Founder.
 - **UC-19 / SD-05:** tarif per karya freelancer, penyesuaian (bonus/potongan)

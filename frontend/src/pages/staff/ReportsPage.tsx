@@ -65,7 +65,12 @@ export default function ReportsPage() {
         title={list ? `Laporan · ${LIST_TITLE[list]}` : 'Laporan Progres'}
         subtitle="Rekap hasil produksi per periode"
         back={list ? { to: '/reports', label: 'Laporan Progres' } : undefined}
-        actions={<Button loading={download.isPending} onClick={() => download.mutate()}>Unduh Laporan</Button>}
+        actions={
+          <>
+            <Button variant="outline" onClick={() => window.print()}>Unduh PDF</Button>
+            <Button loading={download.isPending} onClick={() => download.mutate()}>Unduh Laporan (CSV)</Button>
+          </>
+        }
       />
       {!list && <ReportTabs />}
       <PeriodSelect onChange={setRange} />

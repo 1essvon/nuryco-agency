@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { CheckCircle2, ExternalLink, MessageSquare, PlayCircle, PlusCircle, RotateCcw, Upload, UserRound } from 'lucide-react'
+import { Bell, CheckCircle2, ExternalLink, MessageSquare, PlayCircle, PlusCircle, RotateCcw, Upload, UserRound } from 'lucide-react'
 import { taskApi, type TaskDetail } from '@/services/workflow.service'
 import { Avatar, Button, EmptyState, textareaClass } from '@/components/ui/kit'
 import { useToast } from '@/components/ui/toast-context'
@@ -137,6 +137,8 @@ export function ActivityTimeline({ task }: { task: TaskDetail }) {
       color: h.toStatus === 'COMPLETED' || h.toStatus === 'TODO' ? 'bg-[#10B981]' : h.toStatus === 'REVISION' ? 'bg-[#F59E0B]' : h.toStatus === 'IN_PROGRESS' ? 'bg-[#0284C7]' : 'bg-[#6C2BD9]',
     })),
     ...task.takeovers.map((t) => ({ at: t.createdAt, title: `Diambil alih ${t.targetUser.name}`, who: t.requestedBy.name, icon: <UserRound size={14} />, color: 'bg-[#6C2BD9]' })),
+    // UC-10: notifications about this task are part of its history.
+    ...(task.notifications ?? []).map((n) => ({ at: n.createdAt, title: `Notifikasi: ${n.title}`, who: `ke ${n.user.name}`, icon: <Bell size={14} />, color: 'bg-[#94A3B8]' })),
   ].sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime())
 
   return (

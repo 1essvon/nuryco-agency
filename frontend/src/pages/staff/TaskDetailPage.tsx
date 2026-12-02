@@ -8,7 +8,7 @@ import { Button, Card, Chip, ErrorState, Field, inputClass, LoadingState, Modal,
 import { useToast } from '@/components/ui/toast-context'
 import { ActivityTimeline, BriefPanel, CommentsPanel, DraftPanel, TakeoverLogPanel } from '@/components/workflow/TaskPanels'
 import { DeadlineChip, FlagChips, StatusChip } from '@/components/workflow/TaskBits'
-import { CONTENT_LABEL, errorMessage, fmtDate } from '@/lib/format'
+import { CONTENT_LABEL, errorMessage, fmtDate, HELP_CATEGORY_LABEL } from '@/lib/format'
 
 type Tab = 'draft' | 'brief' | 'comments' | 'log'
 
@@ -75,6 +75,17 @@ export default function TaskDetailPage() {
   if (isError || !task) return <Page><ErrorState message="Tugas tidak ditemukan atau gagal dimuat." onRetry={() => refetch()} /></Page>
 
   const iAmOwner = task.activeAssignments.some((a) => a.user.id === user?.id)
+  const inTrouble = task.flags.isAtRisk || task.flags.helpOpen || task.flags.noUpdate || task.flags.revisionExcess
+  const openHelp = task.helpRequests.find((h) => h.status === 'OPEN')
+  const troubleReason = openHelp
+    ? `Butuh bantuan (${HELP_CATEGORY_LABEL[openHelp.category as keyof typeof HELP_CATEGORY_LABEL] ?? 'Lainnya'}): ${openHelp.message}`
+    : task.flags.isAtRisk
+      ? 'Berisiko telat: belum ada draft menjelang tenggat'
+      : task.flags.noUpdate
+        ? 'Tanpa pembaruan dari freelancer'
+        : task.flags.revisionExcess
+          ? `Revisi berlebih (${task.revisionCount} kali)`
+          : '—'
   const done = task.status === 'COMPLETED'
   const warning =
     task.flags.isOverdue
@@ -156,9 +167,17 @@ export default function TaskDetailPage() {
                 Minta Revisi
               </Button>
               {!done && (
-                <Button variant="soft" onClick={() => setTakeoverOpen(true)}>
+                <Button
+                  variant="soft"
+                  disabled={!inTrouble}
+                  title={inTrouble ? undefined : 'Takeover hanya untuk tugas berisiko telat atau butuh bantuan (UC-12)'}
+                  onClick={() => setTakeoverOpen(true)}
+                >
                   Takeover Tugas
                 </Button>
+              )}
+              {!done && !inTrouble && (
+                <p className="text-[11px] text-[#64748B]">Takeover tersedia saat tugas berisiko telat, tanpa pembaruan, revisi berlebih, atau butuh bantuan.</p>
               )}
               {done && (
                 <Button variant="soft" loading={posted.isPending} onClick={() => posted.mutate(!task.postedAt)}>
@@ -213,6 +232,20 @@ export default function TaskDetailPage() {
           </>
         }
       >
+        <dl className="grid grid-cols-1 gap-3 rounded-2xl bg-[#F8F9FA] p-4 text-sm sm:grid-cols-2">
+          <div>
+            <dt className="text-xs text-[#64748B]">Penanggung jawab saat ini</dt>
+            <dd className="font-semibold text-[#1E293B]">{task.activeAssignments.map((a) => a.user.name).join(', ') || '—'}</dd>
+          </div>
+          <div>
+            <dt className="text-xs text-[#64748B]">Tenggat</dt>
+            <dd className="font-semibold text-[#1E293B]">{fmtDate(task.deadline)}</dd>
+          </div>
+          <div className="sm:col-span-2">
+            <dt className="text-xs text-[#64748B]">Alasan kendala</dt>
+            <dd className="font-semibold text-[#1E293B]">{troubleReason}</dd>
+          </div>
+        </dl>
         <Field label="Penanggung jawab baru">
           <select className={inputClass} value={newOwnerId} onChange={(e) => setNewOwnerId(e.target.value)}>
             <option value="">Saya sendiri ({user?.name})</option>
