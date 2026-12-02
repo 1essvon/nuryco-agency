@@ -6,14 +6,26 @@ import {
   createTask,
   updateTask,
   deleteTask,
+  takeoverTask,
+  markTaskPosted,
+  listComments,
+  addComment,
 } from '../controllers/task.controller'
 
 const router = Router()
+const staff = authorizeRoles('FOUNDER', 'MANAGEMENT')
 
-router.get('/', authenticateToken, authorizeRoles('FOUNDER', 'MANAGEMENT'), getTasks)
-router.get('/:id', authenticateToken, authorizeRoles('FOUNDER', 'MANAGEMENT'), getTaskById)
-router.post('/', authenticateToken, authorizeRoles('FOUNDER', 'MANAGEMENT'), createTask)
-router.put('/:id', authenticateToken, authorizeRoles('FOUNDER', 'MANAGEMENT'), updateTask)
-router.delete('/:id', authenticateToken, authorizeRoles('FOUNDER', 'MANAGEMENT'), deleteTask)
+router.use(authenticateToken)
+
+router.get('/', staff, getTasks)
+router.post('/', staff, createTask)
+// Comments are shared by every role; freelancers only on their own tasks.
+router.get('/:id/comments', authorizeRoles('FOUNDER', 'MANAGEMENT', 'FREELANCER'), listComments)
+router.post('/:id/comments', authorizeRoles('FOUNDER', 'MANAGEMENT', 'FREELANCER'), addComment)
+router.post('/:id/takeover', staff, takeoverTask)
+router.patch('/:id/posted', staff, markTaskPosted)
+router.get('/:id', staff, getTaskById)
+router.put('/:id', staff, updateTask)
+router.delete('/:id', staff, deleteTask)
 
 export default router

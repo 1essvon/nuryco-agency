@@ -16,14 +16,29 @@ import loginPanel from '@/assets/login-panel.png'
 import nurycoLogo from '@/assets/nuryco-logo.png'
 
 const DashboardPage = lazy(() => import('@/pages/founder/DashboardPage'))
-const MonitoringPage = lazy(() => import('@/pages/founder/MonitoringPage'))
 const ContentPage = lazy(() => import('@/pages/founder/ContentPage'))
+const ContentPlannerPage = lazy(() => import('@/pages/founder/ContentPlannerPage'))
 const ProjectPage = lazy(() => import('@/pages/founder/ProjectPage'))
 const ClientPage = lazy(() => import('@/pages/founder/ClientPage'))
-const FreelancerPage = lazy(() => import('@/pages/founder/FreelancerPage'))
 const TaskPage = lazy(() => import('@/pages/founder/TaskPage'))
 const ReviewPage = lazy(() => import('@/pages/founder/ReviewPage'))
-const FreelancerTaskPage = lazy(() => import('@/pages/freelancer/FreelancerTaskPage'))
+const KanbanPage = lazy(() => import('@/pages/staff/KanbanPage'))
+const TaskDetailPage = lazy(() => import('@/pages/staff/TaskDetailPage'))
+const EscalationsPage = lazy(() => import('@/pages/staff/EscalationsPage'))
+const ReportsPage = lazy(() => import('@/pages/staff/ReportsPage'))
+const PayrollPage = lazy(() => import('@/pages/staff/PayrollPage'))
+const PayrollDetailPage = lazy(() => import('@/pages/staff/PayrollDetailPage'))
+const UsersPage = lazy(() => import('@/pages/founder/UsersPage'))
+const RulesPage = lazy(() => import('@/pages/founder/RulesPage'))
+const CalendarPage = lazy(() => import('@/pages/shared/CalendarPage'))
+const NotificationsPage = lazy(() => import('@/pages/shared/NotificationsPage'))
+const AssetsPage = lazy(() => import('@/pages/shared/AssetsPage'))
+const MyTasksPage = lazy(() => import('@/pages/freelancer/MyTasksPage'))
+const ProductionTaskPage = lazy(() => import('@/pages/freelancer/ProductionTaskPage'))
+const UploadDraftPage = lazy(() => import('@/pages/freelancer/UploadDraftPage'))
+const MyBriefsPage = lazy(() => import('@/pages/freelancer/MyBriefsPage'))
+const MyReportPage = lazy(() => import('@/pages/freelancer/MyReportPage'))
+const HistoryPage = lazy(() => import('@/pages/freelancer/HistoryPage'))
 const SettingsPage = lazy(() => import('@/pages/SettingsPage'))
 
 function HomeRedirect() {
@@ -81,6 +96,7 @@ function LoginPlaceholder() {
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [rememberMe, setRememberMe] = useState(false)
+  const [showForgot, setShowForgot] = useState(false)
   const [error, setError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
 
@@ -117,10 +133,19 @@ function LoginPlaceholder() {
         { replace: true },
       )
     } catch (err: unknown) {
+      const serverMessage = axios.isAxiosError(err)
+        ? (err.response?.data as { message?: string } | undefined)?.message
+        : undefined
       if (axios.isAxiosError(err) && err.response?.status === 401) {
         setError(
           'Email atau kata sandi tidak sesuai. Periksa kembali data Anda.',
         )
+      } else if (
+        axios.isAxiosError(err) &&
+        (err.response?.status === 429 || err.response?.status === 403)
+      ) {
+        // UC-01: account locked after 5 failures, or account inactive.
+        setError(serverMessage ?? 'Akun tidak dapat masuk saat ini. Hubungi Founder.')
       } else if (axios.isAxiosError(err) && !err.response) {
         setError(
           'Tidak dapat terhubung ke server. Periksa koneksi Anda dan coba kembali.',
@@ -272,10 +297,22 @@ function LoginPlaceholder() {
                   </span>
                 </label>
 
-                <span className="text-sm font-semibold text-[#94A3B8]" aria-disabled="true">
+                <button
+                  type="button"
+                  onClick={() => setShowForgot((v) => !v)}
+                  aria-expanded={showForgot}
+                  className="text-sm font-semibold text-[#6C2BDA] hover:underline"
+                >
                   Lupa kata sandi?
-                </span>
+                </button>
               </div>
+
+              {showForgot && (
+                <p role="status" className="mt-4 rounded-xl bg-[#F3EEFD] px-4 py-3 text-xs font-medium leading-[18px] text-[#4C1D95]">
+                  Hubungi Founder untuk mengatur ulang kata sandi. Founder dapat membuat kata
+                  sandi sementara dari menu Pengaturan › Pengguna.
+                </p>
+              )}
 
               {/* Error Message */}
               {error && (
@@ -358,13 +395,31 @@ function AppRoutes() {
       <Route element={<ProtectedRoute allowedRoles={['FOUNDER', 'MANAGEMENT']} />}>
         <Route element={<DashboardLayout />}>
           <Route path="/dashboard" element={<DashboardPage />} />
-          <Route path="/monitoring" element={<MonitoringPage />} />
+          <Route path="/monitoring" element={<KanbanPage />} />
+          <Route path="/calendar" element={<CalendarPage />} />
+          <Route path="/notifications" element={<NotificationsPage />} />
           <Route path="/content" element={<ContentPage />} />
+          <Route path="/content/:id" element={<ContentPlannerPage />} />
           <Route path="/projects" element={<ProjectPage />} />
           <Route path="/clients" element={<ClientPage />} />
-          <Route path="/freelancers" element={<FreelancerPage />} />
           <Route path="/tasks" element={<TaskPage />} />
+          <Route path="/tasks/:id" element={<TaskDetailPage />} />
           <Route path="/reviews" element={<ReviewPage />} />
+          <Route path="/escalations" element={<EscalationsPage />} />
+          <Route path="/reports" element={<ReportsPage />} />
+          <Route path="/payroll" element={<PayrollPage />} />
+          <Route path="/payroll/:id" element={<PayrollDetailPage />} />
+          <Route path="/assets" element={<AssetsPage />} />
+        </Route>
+      </Route>
+
+      {/* UC-02 and FH-16: Founder only. */}
+      <Route element={<ProtectedRoute allowedRoles={['FOUNDER']} />}>
+        <Route element={<DashboardLayout />}>
+          <Route path="/users" element={<UsersPage />} />
+          <Route path="/rules" element={<RulesPage />} />
+          {/* Legacy freelancer management is replaced by Pengguna (UC-02). */}
+          <Route path="/freelancers" element={<Navigate to="/users" replace />} />
         </Route>
       </Route>
 
@@ -376,7 +431,15 @@ function AppRoutes() {
 
       <Route element={<ProtectedRoute allowedRoles={['FREELANCER']} />}>
         <Route element={<DashboardLayout />}>
-          <Route path="/freelancer/tasks" element={<FreelancerTaskPage />} />
+          <Route path="/freelancer/tasks" element={<MyTasksPage />} />
+          <Route path="/freelancer/tasks/:id" element={<ProductionTaskPage />} />
+          <Route path="/freelancer/tasks/:id/upload" element={<UploadDraftPage />} />
+          <Route path="/freelancer/calendar" element={<CalendarPage />} />
+          <Route path="/freelancer/notifications" element={<NotificationsPage />} />
+          <Route path="/freelancer/briefs" element={<MyBriefsPage />} />
+          <Route path="/freelancer/assets" element={<AssetsPage />} />
+          <Route path="/freelancer/report" element={<MyReportPage />} />
+          <Route path="/freelancer/history" element={<HistoryPage />} />
         </Route>
       </Route>
 

@@ -170,7 +170,9 @@ test('authentication, role authorization, password invalidation, and logout', as
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: user.email, password: 'correct-password' }),
     })
-    assert.equal(inactiveResponse.status, 401)
+    // UC-01: an inactive account with the correct password is told explicitly
+    // that it is inactive (403); wrong passwords still get the generic 401.
+    assert.equal(inactiveResponse.status, 403)
     user.isActive = true
   })
 

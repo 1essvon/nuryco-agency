@@ -1,27 +1,11 @@
 import type { Request, Response } from 'express'
 import prisma from '../config/prisma'
+import { handler } from '../lib/http'
 import { SubmissionStatus } from '@prisma/client'
-
-async function checkManager(req: Request, res: Response) {
-  const user = await prisma.user.findUnique({
-    where: { id: req.authUserId },
-    select: { role: true },
-  })
-
-  if (!user || !['FOUNDER', 'MANAGEMENT'].includes(user.role)) {
-    res.status(403).json({
-      success: false,
-      message: 'Anda tidak memiliki akses',
-    })
-    return false
-  }
-
-  return true
-}
+import { completeApprovedTask, requestRevision } from '../domain/review'
 
 export async function getReviews(req: Request, res: Response) {
   try {
-    if (!(await checkManager(req, res))) return
 
     const requestedPage = Number.parseInt(String(req.query.page || '1'), 10) || 1
     const page = Math.min(100000, Math.max(1, requestedPage))
@@ -152,7 +136,6 @@ export async function getReviews(req: Request, res: Response) {
 
 export async function getReviewById(req: Request, res: Response) {
   try {
-    if (!(await checkManager(req, res))) return
 
     const submissionId = String(req.params.id)
 
@@ -227,7 +210,6 @@ export async function getReviewById(req: Request, res: Response) {
 
 export async function approveSubmission(req: Request, res: Response) {
   try {
-    if (!(await checkManager(req, res))) return
 
     const submissionId = String(req.params.id)
 
@@ -275,9 +257,23 @@ export async function approveSubmission(req: Request, res: Response) {
         where: { id: submission.id },
       })
 
-      await tx.task.update({
-        where: { id: submission.taskId },
-        data: { status: 'COMPLETED' },
+      // Multi-assignee tasks: once one draft is approved the task is done, so
+      // any other drafts still waiting for review are closed as SUPERSEDED
+      // (not REJECTED: they did not receive revision notes).
+      await tx.submission.updateMany({
+        where: {
+          taskId: submission.taskId,
+          status: 'PENDING',
+          id: { not: submission.id },
+        },
+        data: { status: 'SUPERSEDED' },
+      })
+
+      await completeApprovedTask(tx, {
+        taskId: submission.taskId,
+        submissionId: submission.id,
+        submittedById: approvedSubmission?.submittedById ?? submission.submittedById,
+        reviewerId: req.authUserId!,
       })
 
       return approvedSubmission
@@ -307,7 +303,6 @@ export async function approveSubmission(req: Request, res: Response) {
 
 export async function rejectSubmission(req: Request, res: Response) {
   try {
-    if (!(await checkManager(req, res))) return
 
     const submissionId = String(req.params.id)
 
@@ -373,17 +368,12 @@ export async function rejectSubmission(req: Request, res: Response) {
         where: { id: submission.id },
       })
 
-      await tx.revision.create({
-        data: {
-          submissionId: submission.id,
-          reviewerId: req.authUserId!,
-          notes,
-        },
-      })
-
-      await tx.task.update({
-        where: { id: submission.taskId },
-        data: { status: 'REVISION' },
+      await requestRevision(tx, {
+        taskId: submission.taskId,
+        submissionId: submission.id,
+        submittedById: rejectedSubmission?.submittedById ?? submission.submittedById,
+        reviewerId: req.authUserId!,
+        notes,
       })
 
       return rejectedSubmission
@@ -410,3 +400,66 @@ export async function rejectSubmission(req: Request, res: Response) {
     })
   }
 }
+
+/**
+ * GET /api/reviews/queue — FH-11 Antrean Review: pending drafts with version
+ * number, recent decisions, and the three counters.
+ */
+export const getReviewQueue = handler('mengambil antrean review', async (_req, res) => {
+  const now = new Date()
+  const weekStart = new Date(now)
+  weekStart.setDate(now.getDate() - ((now.getDay() + 6) % 7))
+  weekStart.setHours(0, 0, 0, 0)
+
+  const taskSelect = {
+    id: true,
+    title: true,
+    status: true,
+    revisionCount: true,
+    project: { select: { name: true, branch: { select: { name: true } } } },
+  } as const
+  const [pending, recent, inRevision, approvedThisWeek] = await Promise.all([
+    prisma.submission.findMany({
+      where: { status: 'PENDING' },
+      orderBy: { submittedAt: 'asc' },
+      take: 100,
+      select: {
+        id: true,
+        submittedAt: true,
+        taskId: true,
+        submittedBy: { select: { id: true, name: true } },
+        task: { select: { ...taskSelect, _count: { select: { submissions: true } } } },
+      },
+    }),
+    prisma.submission.findMany({
+      where: { status: { in: ['APPROVED', 'REJECTED'] }, reviewedAt: { not: null } },
+      orderBy: { reviewedAt: 'desc' },
+      take: 10,
+      select: {
+        id: true,
+        status: true,
+        reviewedAt: true,
+        taskId: true,
+        submittedBy: { select: { id: true, name: true } },
+        reviewedBy: { select: { id: true, name: true } },
+        task: { select: taskSelect },
+      },
+    }),
+    prisma.task.count({ where: { status: 'REVISION' } }),
+    prisma.submission.count({ where: { status: 'APPROVED', reviewedAt: { gte: weekStart } } }),
+  ])
+
+  // Version = position of the draft among the task's drafts (v1, v2, ...).
+  const versions = await Promise.all(
+    pending.map((p) => prisma.submission.count({ where: { taskId: p.taskId, submittedAt: { lte: p.submittedAt } } })),
+  )
+
+  res.json({
+    success: true,
+    data: {
+      stats: { pending: pending.length, inRevision, approvedThisWeek },
+      pending: pending.map((p, i) => ({ ...p, version: versions[i] })),
+      recent,
+    },
+  })
+})

@@ -26,6 +26,7 @@ const user = {
 }
 
 let originalFindUnique: typeof prisma.user.findUnique
+let originalUpdate: typeof prisma.user.update
 let originalJwtSecret: string | undefined
 let originalJwtExpiresIn: string | undefined
 
@@ -36,6 +37,14 @@ before(async () => {
   process.env.JWT_EXPIRES_IN = '1h'
   user.password = await bcrypt.hash('correct-password', 4)
   originalFindUnique = prisma.user.findUnique
+  originalUpdate = prisma.user.update
+  // The database-backed lockout (UC-01) records failed attempts; these tests
+  // exercise the per-instance limiter, so the counter write is a no-op here.
+  Object.defineProperty(prisma.user, 'update', {
+    configurable: true,
+    writable: true,
+    value: async () => ({ failedLoginAttempts: 0 }),
+  })
 
   Object.defineProperty(prisma.user, 'findUnique', {
     configurable: true,
@@ -50,6 +59,11 @@ after(() => {
     configurable: true,
     writable: true,
     value: originalFindUnique,
+  })
+  Object.defineProperty(prisma.user, 'update', {
+    configurable: true,
+    writable: true,
+    value: originalUpdate,
   })
   if (originalJwtSecret === undefined) {
     delete process.env.JWT_SECRET

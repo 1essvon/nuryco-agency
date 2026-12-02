@@ -1,5 +1,7 @@
 import type { Request, Response } from 'express'
 import prisma from '../config/prisma'
+import { z } from 'zod'
+import { handler, HttpError, parseBody, UUID_RE, uuidParam } from '../lib/http'
 import type { Prisma, ProjectStatus } from '@prisma/client'
 
 export async function getProjects(req: Request, res: Response) {
@@ -295,6 +297,21 @@ export async function createProject(req: Request, res: Response) {
       })
     }
 
+    // UC-03: duplicate project names (per client, case-insensitive) are rejected.
+    if (await findDuplicateProject(clientId, name.trim())) {
+      return res.status(409).json({
+        success: false,
+        message: 'Nama proyek sudah digunakan untuk klien ini',
+      })
+    }
+
+    if (status === 'ARCHIVED') {
+      return res.status(400).json({
+        success: false,
+        message: 'Proyek baru tidak dapat langsung diarsipkan',
+      })
+    }
+
     const project = await prisma.project.create({
       data: {
         name: name.trim(),
@@ -342,3 +359,93 @@ export async function createProject(req: Request, res: Response) {
     })
   }
 }
+
+async function findDuplicateProject(clientId: string, name: string, excludeId?: string) {
+  return prisma.project.findFirst({
+    where: {
+      clientId,
+      name: { equals: name, mode: 'insensitive' },
+      ...(excludeId && { id: { not: excludeId } }),
+    },
+    select: { id: true },
+  })
+}
+
+const projectUpdateSchema = z.object({
+  name: z.string().trim().min(1, 'Nama proyek wajib diisi').max(200, 'Nama proyek maksimal 200 karakter').optional(),
+  description: z.string().max(5000).nullish(),
+  branchId: z.string().regex(UUID_RE, 'Branch ID tidak valid').nullish(),
+  status: z.enum(['ACTIVE', 'COMPLETED'], { message: 'Gunakan endpoint arsip untuk mengarsipkan proyek' }).optional(),
+  startDate: z.string().max(100).nullish(),
+  endDate: z.string().max(100).nullish(),
+})
+
+function optionalDate(v: string | null | undefined, label: string) {
+  if (v === undefined) return undefined
+  if (!v) return null
+  const d = new Date(v)
+  if (Number.isNaN(d.getTime())) throw new HttpError(400, `${label} tidak valid`)
+  return d
+}
+
+/** PUT /api/projects/:id — UC-03 ubah proyek cabang. */
+export const updateProject = handler('memperbarui proyek', async (req, res) => {
+  const id = uuidParam(req, 'id', 'ID proyek')
+  const input = parseBody(projectUpdateSchema, req.body)
+  const project = await prisma.project.findUnique({
+    where: { id },
+    select: { id: true, clientId: true, status: true, startDate: true, endDate: true },
+  })
+  if (!project) throw new HttpError(404, 'Proyek tidak ditemukan')
+  if (project.status === 'ARCHIVED') throw new HttpError(409, 'Proyek yang diarsipkan tidak dapat diubah')
+  if (input.name && (await findDuplicateProject(project.clientId, input.name, id))) {
+    throw new HttpError(409, 'Nama proyek sudah digunakan untuk klien ini')
+  }
+  if (input.branchId) {
+    const branch = await prisma.branch.findFirst({ where: { id: input.branchId, clientId: project.clientId }, select: { id: true } })
+    if (!branch) throw new HttpError(400, 'Cabang tidak ditemukan untuk klien ini')
+  }
+  if (input.status === 'COMPLETED') {
+    const open = await prisma.task.count({ where: { projectId: id, status: { not: 'COMPLETED' } } })
+    if (open > 0) throw new HttpError(409, `Masih ada ${open} tugas yang belum selesai`)
+  }
+  const startDate = optionalDate(input.startDate, 'Tanggal mulai')
+  const endDate = optionalDate(input.endDate, 'Tanggal selesai')
+  const effectiveStart = startDate === undefined ? project.startDate : startDate
+  const effectiveEnd = endDate === undefined ? project.endDate : endDate
+  if (effectiveStart && effectiveEnd && effectiveEnd < effectiveStart) {
+    throw new HttpError(400, 'Tanggal selesai tidak boleh sebelum tanggal mulai')
+  }
+  const updated = await prisma.project.update({
+    where: { id },
+    data: {
+      ...(input.name !== undefined && { name: input.name }),
+      ...(input.description !== undefined && { description: input.description?.trim() || null }),
+      ...(input.branchId !== undefined && { branchId: input.branchId }),
+      ...(input.status !== undefined && { status: input.status }),
+      ...(startDate !== undefined && { startDate }),
+      ...(endDate !== undefined && { endDate }),
+    },
+    include: { client: { select: { id: true, name: true } }, branch: { select: { id: true, name: true } } },
+  })
+  res.json({ success: true, message: 'Proyek diperbarui', data: updated })
+})
+
+/** POST /api/projects/:id/archive — UC-03: refused while tasks are unfinished. */
+export const archiveProject = handler('mengarsipkan proyek', async (req, res) => {
+  const id = uuidParam(req, 'id', 'ID proyek')
+  const result = await prisma.$transaction(async (tx) => {
+    const project = await tx.project.findUnique({ where: { id }, select: { status: true } })
+    if (!project) throw new HttpError(404, 'Proyek tidak ditemukan')
+    if (project.status === 'ARCHIVED') throw new HttpError(409, 'Proyek sudah diarsipkan')
+    const open = await tx.task.count({ where: { projectId: id, status: { not: 'COMPLETED' } } })
+    if (open > 0) {
+      throw new HttpError(409, `Proyek masih memiliki ${open} tugas yang belum selesai dan tidak dapat diarsipkan`, {
+        code: 'HAS_OPEN_TASKS',
+        openTasks: open,
+      })
+    }
+    return tx.project.update({ where: { id }, data: { status: 'ARCHIVED', archivedAt: new Date() } })
+  })
+  res.json({ success: true, message: 'Proyek diarsipkan', data: result })
+})

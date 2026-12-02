@@ -7,6 +7,7 @@ import jwt from 'jsonwebtoken'
 import reviewRoutes from '../routes/review.routes'
 import freelancerPortalRoutes from '../routes/freelancer-portal.routes'
 import prisma from '../config/prisma'
+import { txWithDefaults } from './helpers'
 
 const userId = '95e72d46-17de-4e8d-a54b-4b4851d0d003'
 const submissionId = 'd90e63d7-1d3d-4c5c-954b-f5bc6b5fb1d1'
@@ -104,7 +105,7 @@ test('submission and review workflow protections', async (t) => {
       prisma,
       '$transaction',
       async (callback: (tx: never) => Promise<unknown>) =>
-        callback(transaction as never),
+        callback(txWithDefaults(transaction) as never),
     )
 
     const token = issueToken()
@@ -202,7 +203,9 @@ test('submission and review workflow protections', async (t) => {
           Authorization: `Bearer ${issueToken('FREELANCER')}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ fileUrl: 'https://example.com/work' }),
+        // UC-13 only accepts Canva/CapCut/Drive links; use one so this test still
+        // exercises the duplicate-pending check rather than the host check.
+        body: JSON.stringify({ fileUrl: 'https://drive.google.com/file/d/work' }),
       },
     )
 
@@ -240,7 +243,7 @@ test('submission and review workflow protections', async (t) => {
       prisma,
       '$transaction',
       async (callback: (tx: never) => Promise<unknown>) =>
-        callback(transaction as never),
+        callback(txWithDefaults(transaction) as never),
     )
 
     const response = await fetch(
@@ -295,7 +298,7 @@ test('submission and review workflow protections', async (t) => {
       prisma,
       '$transaction',
       async (callback: (tx: never) => Promise<unknown>) =>
-        callback(transaction as never),
+        callback(txWithDefaults(transaction) as never),
     )
 
     const response = await fetch(

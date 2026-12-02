@@ -1,321 +1,97 @@
 import { useState, type FormEvent } from 'react'
-import { UserRound, LockKeyhole, Save, Loader2, ShieldCheck, Eye, EyeOff } from 'lucide-react'
 import { useAuth } from '@/contexts/useAuth'
+import { Button, Card, Field, inputClass, Page, PageHeader } from '@/components/ui/kit'
+import { useToast } from '@/components/ui/toast-context'
+import { errorMessage, ROLE_LABEL, SPECIALIZATION_LABEL } from '@/lib/format'
 
+/** FH-17 / MH-16 / FR-11 Profil: name, phone (UML noWA), password. */
 export default function SettingsPage() {
   const { user, updateProfile, changePassword } = useAuth()
-
+  const toast = useToast()
   const [name, setName] = useState(user?.name ?? '')
-  const [currentPassword, setCurrentPassword] = useState('')
-  const [newPassword, setNewPassword] = useState('')
-  const [confirmPassword, setConfirmPassword] = useState('')
-  const [showCurrentPassword, setShowCurrentPassword] = useState(false)
-  const [showNewPassword, setShowNewPassword] = useState(false)
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false)
+  const [phone, setPhone] = useState(user?.phone ?? '')
+  const [saving, setSaving] = useState(false)
+  const [pw, setPw] = useState({ current: '', next: '', confirm: '' })
+  const [pwSaving, setPwSaving] = useState(false)
+  const [pwError, setPwError] = useState('')
+  if (!user) return null
+  const dirty = name.trim() !== user.name || (phone || '') !== (user.phone || '')
+  const roleLine =
+    user.role === 'FREELANCER'
+      ? `${user.specialization ? SPECIALIZATION_LABEL[user.specialization] : 'Freelancer'} · Nuryco Agency`
+      : `${ROLE_LABEL[user.role]} · Nuryco Agency`
 
-  const [profileLoading, setProfileLoading] = useState(false)
-  const [passwordLoading, setPasswordLoading] = useState(false)
-
-  const [profileMessage, setProfileMessage] = useState('')
-  const [profileError, setProfileError] = useState('')
-  const [passwordMessage, setPasswordMessage] = useState('')
-  const [passwordError, setPasswordError] = useState('')
-
-  const roleLabel =
-    user?.role === 'FOUNDER'
-      ? 'Founder'
-      : user?.role === 'MANAGEMENT'
-        ? 'Management'
-        : 'Freelancer'
-
-  async function handleProfileSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setProfileMessage('')
-    setProfileError('')
-
-    if (name.trim().length < 2) {
-      setProfileError('Nama minimal 2 karakter.')
-      return
-    }
-
-    setProfileLoading(true)
-
+  const saveProfile = async () => {
+    setSaving(true)
     try {
-      await updateProfile(name.trim())
-      setProfileMessage('Profil berhasil diperbarui.')
-    } catch (error) {
-      const err = error as {
-        response?: { data?: { message?: string } }
-      }
-      setProfileError(
-        err.response?.data?.message ?? 'Gagal memperbarui profil.',
-      )
+      await updateProfile(name.trim(), phone.trim() || null)
+      toast('Profil disimpan.')
+    } catch (e) {
+      toast(errorMessage(e), 'error')
     } finally {
-      setProfileLoading(false)
+      setSaving(false)
     }
   }
-
-  async function handlePasswordSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setPasswordMessage('')
-    setPasswordError('')
-
-    if (newPassword.length < 8) {
-      setPasswordError('Password baru minimal 8 karakter.')
-      return
-    }
-
-    if (newPassword !== confirmPassword) {
-      setPasswordError('Konfirmasi password tidak cocok.')
-      return
-    }
-
-    setPasswordLoading(true)
-
+  const savePassword = async (e: FormEvent) => {
+    e.preventDefault()
+    setPwError('')
+    if (pw.next.length < 8) return setPwError('Kata sandi baru minimal 8 karakter.')
+    if (pw.next !== pw.confirm) return setPwError('Ulangi kata sandi baru tidak cocok.')
+    setPwSaving(true)
     try {
-      await changePassword(
-        currentPassword,
-        newPassword,
-        confirmPassword,
-      )
-
-      setPasswordMessage('Password berhasil diperbarui.')
-      setCurrentPassword('')
-      setNewPassword('')
-      setConfirmPassword('')
-    } catch (error) {
-      const err = error as {
-        response?: { data?: { message?: string } }
-      }
-      setPasswordError(
-        err.response?.data?.message ?? 'Gagal mengubah password.',
-      )
+      await changePassword(pw.current, pw.next, pw.confirm)
+      setPw({ current: '', next: '', confirm: '' })
+      toast('Kata sandi diubah. Sesi lain telah keluar.')
+    } catch (err) {
+      setPwError(errorMessage(err))
     } finally {
-      setPasswordLoading(false)
+      setPwSaving(false)
     }
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-900">Pengaturan</h1>
-        <p className="mt-1 text-sm text-gray-500">
-          Kelola profil dan keamanan akun kamu.
-        </p>
+    <Page>
+      <PageHeader title="Profil" subtitle="Kelola data akun Anda" />
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1fr_360px]">
+        <Card className="flex flex-col gap-5 p-6">
+          <div className="flex items-center gap-5">
+            <span className="flex h-20 w-20 items-center justify-center rounded-full bg-[#BDA6F8] text-2xl font-bold text-[#4C1D95]">
+              {user.name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase()}
+            </span>
+            <div>
+              <p className="text-lg font-semibold text-[#1E293B]">{user.name}</p>
+              <p className="text-xs text-[#64748B]">{roleLine}</p>
+            </div>
+          </div>
+          <Field label="Nama lengkap">
+            <input className={inputClass} value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
+          </Field>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field label="Email" hint="Email dipakai untuk masuk dan hanya dapat diubah Founder.">
+              <input className={inputClass} value={user.email} disabled />
+            </Field>
+            <Field label="Nomor telepon">
+              <input className={inputClass} value={phone} placeholder="0812 0000 0000" onChange={(e) => setPhone(e.target.value)} />
+            </Field>
+          </div>
+          <Field label="Peran">
+            <input className={inputClass} value={ROLE_LABEL[user.role]} disabled />
+          </Field>
+          <div className="mt-auto flex justify-between gap-3 pt-6">
+            <Button variant="outline" disabled={!dirty} onClick={() => { setName(user.name); setPhone(user.phone ?? '') }}>Batal</Button>
+            <Button loading={saving} disabled={!dirty || name.trim().length < 2} onClick={saveProfile}>Simpan</Button>
+          </div>
+        </Card>
+        <Card className="h-fit p-6">
+          <form className="flex flex-col gap-4" onSubmit={savePassword}>
+            <h2 className="font-semibold text-[#1E293B]">Keamanan</h2>
+            <Field label="Kata sandi lama"><input type="password" autoComplete="current-password" className={inputClass} value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} /></Field>
+            <Field label="Kata sandi baru"><input type="password" autoComplete="new-password" placeholder="Minimal 8 karakter" className={inputClass} value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} /></Field>
+            <Field label="Ulangi kata sandi baru" error={pwError || undefined}><input type="password" autoComplete="new-password" placeholder="Ulangi kata sandi" className={inputClass} value={pw.confirm} onChange={(e) => setPw({ ...pw, confirm: e.target.value })} /></Field>
+            <Button type="submit" loading={pwSaving} disabled={!pw.current || !pw.next}>Ubah Kata Sandi</Button>
+          </form>
+        </Card>
       </div>
-
-      {/* Informasi Akun */}
-      <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
-        <div className="mb-6 flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-violet-100 text-violet-600">
-            <UserRound size={22} />
-          </div>
-          <div>
-            <h2 className="font-semibold text-gray-900">Informasi Akun</h2>
-            <p className="text-sm text-gray-500">
-              Informasi dasar akun kamu.
-            </p>
-          </div>
-        </div>
-
-        <div className="mb-6 grid gap-4 sm:grid-cols-2">
-          <div>
-            <label className="mb-1.5 block text-sm font-medium text-gray-600">
-              Email
-            </label>
-            <div className="rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-700">
-              {user?.email ?? '-'}
-            </div>
-          </div>
-
-          <div>
-            <label className="mb-1.5 block text-sm font-medium text-gray-600">
-              Role
-            </label>
-            <div className="flex items-center gap-2 rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-700">
-              <ShieldCheck size={16} className="text-violet-600" />
-              {roleLabel}
-            </div>
-          </div>
-        </div>
-
-        <form onSubmit={handleProfileSubmit} className="space-y-4">
-          <div>
-            <label
-              htmlFor="profile-name"
-              className="mb-1.5 block text-sm font-medium text-gray-700"
-            >
-              Nama
-            </label>
-            <input
-              id="profile-name"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              required
-              minLength={2}
-              maxLength={100}
-              className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none transition focus:border-violet-500 focus:ring-2 focus:ring-violet-100"
-              placeholder="Nama kamu"
-            />
-          </div>
-
-          {profileError && (
-            <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600">
-              {profileError}
-            </p>
-          )}
-
-          {profileMessage && (
-            <p className="rounded-xl bg-green-50 px-4 py-3 text-sm text-green-700">
-              {profileMessage}
-            </p>
-          )}
-
-          <button
-            type="submit"
-            disabled={profileLoading}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-violet-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {profileLoading ? (
-              <Loader2 size={16} className="animate-spin" />
-            ) : (
-              <Save size={16} />
-            )}
-            {profileLoading ? 'Menyimpan...' : 'Simpan Profil'}
-          </button>
-        </form>
-      </div>
-
-      {/* Ubah Password */}
-      <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
-        <div className="mb-6 flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-100 text-amber-600">
-            <LockKeyhole size={22} />
-          </div>
-          <div>
-            <h2 className="font-semibold text-gray-900">Ubah Password</h2>
-            <p className="text-sm text-gray-500">
-              Gunakan password lama untuk membuat password baru.
-            </p>
-          </div>
-        </div>
-
-        <form onSubmit={handlePasswordSubmit} className="space-y-4">
-          <div>
-            <label
-              htmlFor="current-password"
-              className="mb-1.5 block text-sm font-medium text-gray-700"
-            >
-              Password Lama
-            </label>
-            <div className="relative">
-              <input
-                id="current-password"
-                type={showCurrentPassword ? 'text' : 'password'}
-                value={currentPassword}
-                onChange={(event) => setCurrentPassword(event.target.value)}
-              required
-              autoComplete="current-password"
-              className="w-full rounded-xl border border-gray-200 px-4 py-3 pr-12 text-sm outline-none transition focus:border-violet-500 focus:ring-2 focus:ring-violet-100"
-              placeholder="Masukkan password lama"
-            />
-              <button
-                type="button"
-                onClick={() => setShowCurrentPassword(!showCurrentPassword)}
-                className="absolute inset-y-0 right-0 flex items-center px-4 text-gray-500 hover:text-violet-600"
-                aria-label={showCurrentPassword ? 'Sembunyikan password' : 'Tampilkan password'}
-              >
-                {showCurrentPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-              </button>
-            </div>
-          </div>
-
-          <div>
-            <label
-              htmlFor="new-password"
-              className="mb-1.5 block text-sm font-medium text-gray-700"
-            >
-              Password Baru
-            </label>
-            <div className="relative">
-              <input
-                id="new-password"
-                type={showNewPassword ? 'text' : 'password'}
-                value={newPassword}
-                onChange={(event) => setNewPassword(event.target.value)}
-              required
-              minLength={8}
-              autoComplete="new-password"
-              className="w-full rounded-xl border border-gray-200 px-4 py-3 pr-12 text-sm outline-none transition focus:border-violet-500 focus:ring-2 focus:ring-violet-100"
-              placeholder="Minimal 8 karakter"
-            />
-              <button
-                type="button"
-                onClick={() => setShowNewPassword(!showNewPassword)}
-                className="absolute inset-y-0 right-0 flex items-center px-4 text-gray-500 hover:text-violet-600"
-                aria-label={showNewPassword ? 'Sembunyikan password' : 'Tampilkan password'}
-              >
-                {showNewPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-              </button>
-            </div>
-          </div>
-
-          <div>
-            <label
-              htmlFor="confirm-password"
-              className="mb-1.5 block text-sm font-medium text-gray-700"
-            >
-              Konfirmasi Password Baru
-            </label>
-            <div className="relative">
-              <input
-                id="confirm-password"
-                type={showConfirmPassword ? 'text' : 'password'}
-                value={confirmPassword}
-                onChange={(event) => setConfirmPassword(event.target.value)}
-              required
-              minLength={8}
-              autoComplete="new-password"
-              className="w-full rounded-xl border border-gray-200 px-4 py-3 pr-12 text-sm outline-none transition focus:border-violet-500 focus:ring-2 focus:ring-violet-100"
-              placeholder="Ulangi password baru"
-            />
-              <button
-                type="button"
-                onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                className="absolute inset-y-0 right-0 flex items-center px-4 text-gray-500 hover:text-violet-600"
-                aria-label={showConfirmPassword ? 'Sembunyikan password' : 'Tampilkan password'}
-              >
-                {showConfirmPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-              </button>
-            </div>
-          </div>
-
-          {passwordError && (
-            <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600">
-              {passwordError}
-            </p>
-          )}
-
-          {passwordMessage && (
-            <p className="rounded-xl bg-green-50 px-4 py-3 text-sm text-green-700">
-              {passwordMessage}
-            </p>
-          )}
-
-          <button
-            type="submit"
-            disabled={passwordLoading}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-violet-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {passwordLoading ? (
-              <Loader2 size={16} className="animate-spin" />
-            ) : (
-              <LockKeyhole size={16} />
-            )}
-            {passwordLoading ? 'Memproses...' : 'Ubah Password'}
-          </button>
-        </form>
-      </div>
-    </div>
+    </Page>
   )
 }

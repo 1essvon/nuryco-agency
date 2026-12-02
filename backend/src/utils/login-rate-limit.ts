@@ -6,12 +6,14 @@ import {
   createBoundedRateLimitMiddleware,
 } from './bounded-rate-limit'
 import { getJwtSecret } from './jwt-secret'
+import { LOGIN_LOCKED_MESSAGE } from './login-lockout'
 
 const LOGIN_RATE_LIMIT = 5
 const LOGIN_RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000
 const LOGIN_RATE_LIMIT_MAX_ENTRIES = 10_000
-const LOGIN_RATE_LIMIT_MESSAGE =
-  'Terlalu banyak percobaan login. Silakan coba lagi dalam 15 menit.'
+// Same message as the database-backed lockout so responses do not reveal
+// which layer (or whether a real account) triggered the block.
+const LOGIN_RATE_LIMIT_MESSAGE = LOGIN_LOCKED_MESSAGE
 
 interface LoginRateLimitLocals extends Record<string, unknown> {
   loginRateLimitKey?: string

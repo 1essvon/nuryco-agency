@@ -1,8 +1,21 @@
 import axios from 'axios'
 import { clearAuthToken, getAuthToken } from '@/services/token-storage'
 
+export function resolveApiBaseUrl(
+  env: { VITE_API_URL?: string; PROD?: boolean } = import.meta.env,
+): string {
+  const url = env.VITE_API_URL?.trim()
+  if (url) return url.replace(/\/+$/, '')
+  if (env.PROD) {
+    throw new Error(
+      'VITE_API_URL belum diatur. Set variabel build VITE_API_URL ke URL HTTPS backend (termasuk /api).',
+    )
+  }
+  return 'http://localhost:5000/api'
+}
+
 const api = axios.create({
-  baseURL: 'https://nurycoagency.vercel.app/api',
+  baseURL: resolveApiBaseUrl(),
   headers: {
     'Content-Type': 'application/json',
   },

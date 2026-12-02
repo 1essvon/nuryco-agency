@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express'
 import prisma from '../config/prisma'
+import { getSettings, noUpdateCutoff } from '../domain/settings'
 
 export async function getDashboardSummary(
   _req: Request,
@@ -36,6 +37,7 @@ export async function getDashboardSummary(
               name: true,
             },
           },
+          branch: { select: { name: true } },
           tasks: {
             select: {
               id: true,
@@ -50,6 +52,10 @@ export async function getDashboardSummary(
                   id: true,
                 },
               },
+              assignments: {
+                where: { status: 'ACTIVE', user: { role: 'FREELANCER' } },
+                select: { user: { select: { id: true, name: true } } },
+              },
             },
           },
         },
@@ -60,6 +66,48 @@ export async function getDashboardSummary(
     ])
 
     const now = new Date()
+    const settings = await getSettings()
+    const active = { project: { status: 'ACTIVE' as const } }
+    const notDone = { status: { notIn: ['COMPLETED' as const] } }
+    const critical = new Date(now.getTime() + settings.criticalDeadlineDays * 86400000)
+
+    // UC-07: counts per status and the three alert counters. Each number is
+    // a link target for the Kanban filter of the same name.
+    const [statusGroups, atRisk, noUpdate, helpNeeded, revisionExcess] = await Promise.all([
+      prisma.task.groupBy({ by: ['status'], where: active, _count: { _all: true } }),
+      prisma.task.count({
+        where: {
+          ...active,
+          ...notDone,
+          OR: [{ atRiskAt: { not: null } }, { status: { not: 'REVIEW' }, deadline: { lte: critical } }],
+        },
+      }),
+      settings.noUpdateDetection
+        ? prisma.task.count({
+            where: {
+              ...active,
+              status: { notIn: ['COMPLETED', 'REVIEW'] },
+              statusUpdatedAt: { lt: noUpdateCutoff(settings, now) },
+            },
+          })
+        : Promise.resolve(0),
+      prisma.task.count({ where: { ...active, ...notDone, helpRequests: { some: { status: 'OPEN' } } } }),
+      prisma.task.count({ where: { ...active, ...notDone, revisionCount: { gt: 4 } } }),
+    ])
+    const byStatus = Object.fromEntries(statusGroups.map((g) => [g.status, g._count._all]))
+    const taskSummary = {
+      columns: {
+        TODO: byStatus.TODO ?? 0,
+        IN_PROGRESS: (byStatus.IN_PROGRESS ?? 0) + (byStatus.REVISION ?? 0),
+        REVIEW: byStatus.REVIEW ?? 0,
+        COMPLETED: byStatus.COMPLETED ?? 0,
+      },
+      revision: byStatus.REVISION ?? 0,
+      atRisk,
+      noUpdate,
+      helpNeeded,
+      revisionExcess,
+    }
 
     const projectSummaries = projects.map((project) => {
       const totalTasks = project.tasks.length
@@ -86,9 +134,14 @@ export async function getDashboardSummary(
 
       const isAtRisk = hasOverdueTask || hasOpenHelpRequest
 
+      const freelancers = new Map<string, { id: string; name: string }>()
+      for (const task of project.tasks) for (const a of task.assignments) freelancers.set(a.user.id, a.user)
+
       return {
         id: project.id,
         name: project.name,
+        branch: project.branch?.name ?? null,
+        freelancers: [...freelancers.values()],
         client: project.client.name,
         status: project.status,
         progress,
@@ -114,6 +167,7 @@ export async function getDashboardSummary(
           completedProjects,
           atRiskProjects: atRiskProjects.length,
         },
+        taskSummary,
         projects: projectSummaries,
         atRiskProjects,
       },
